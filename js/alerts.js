@@ -39,12 +39,19 @@
     return out;
   }
 
+  // 前づけした艇が4コースより後ろ（4〜6コース）に入ったときは、3コースがダッシュでも3角とは呼ばない
+  // （前づけで隊形が深くなっただけで、3コースの艇が自分から引いたのではないため）
+  function kadoOk(boats, key = 'exCourse') {
+    const mv = moves(boats, key);
+    return !(boats || []).some((b) => mv[b.lane] === 'mae' && b[key] >= 4);
+  }
+
   // そのレースのアラート。なければ null
   function info(v, r, date) {
     const mv = moves(r.boats);
     const mae = (r.boats || []).filter((b) => mv[b.lane] === 'mae');
     const ek = exk.date === date ? exk.races[`${v.id}-${r.no}`] : null;
-    const kado = !!(ek && ek.k === 1);
+    const kado = !!(ek && ek.k === 1) && kadoOk(r.boats);
     if (!mae.length && !kado) return null;
     const three = (r.boats || []).find((b) => b.exCourse === 3);
     const text = [
@@ -83,7 +90,7 @@
     fresh.slice(0, 3).forEach(({ v, r, a }) => toast(v, r, a, link(v, r)));
   }
 
-  window.GALERT = { moves, load, info, cls, badge, upcoming, notify, onChange: (f) => subs.push(f) };
+  window.GALERT = { moves, kadoOk, load, info, cls, badge, upcoming, notify, onChange: (f) => subs.push(f) };
   load();
   setInterval(load, 60 * 1000);
 })();

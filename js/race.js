@@ -314,7 +314,7 @@ window.WAKE_READY.then((first) => {
 
     // スタート展示の進入（枠なりかどうか、前づけ・動いた艇を目立たせる）
     const ekOf = () => (exk.date === date ? exk.races[`${v.id}-${r.no}`] : null); // 展示映像での3角判定
-    if ((ekOf() || {}).k === 1) r.exKado = true;
+    if ((ekOf() || {}).k === 1 && (!window.GALERT || GALERT.kadoOk(r.boats))) r.exKado = true;
     function exinCard(r) {
       const bs = r.boats.filter((b) => b.exCourse);
       if (bs.length < 6) return '';
@@ -340,7 +340,7 @@ window.WAKE_READY.then((first) => {
         <div class="exin__h"><span class="exin__l">展示進入</span>${kado ? '<span class="exin__tag exin__tag--kado">3角</span>' : ''}${moved.length ? '<span class="exin__tag">進入変化あり</span>' : kado ? '' : '<span class="exin__ok">枠なり</span>'}</div>
         ${row}
         ${changed ? `<p class="exin__note">${notes.concat(outs).join('、')}。本番も同じとは限りません。</p>` : ''}
-        ${ek && ek.k === 0 ? '<p class="exin__chk">3角：なし（展示の映像で確認）</p>' : ''}
+        ${ek && ek.k === 0 ? '<p class="exin__chk">3角：なし（展示の映像で確認）</p>' : ek && ek.k === 1 && !kado ? '<p class="exin__chk">3角：なし（前づけで4コースより後ろに入った艇がいるため、3コースのダッシュは3角としない）</p>' : ''}
         <p class="exin__def">スタート展示での並び（直前情報）。3角（3カド）は公式データに出ないため、展示の映像をGACHIIKUで確かめて表示します${ek && ek.at ? `（${ek.at}確認）` : '（まだ確認していません）'}。</p></div>`;
     }
 

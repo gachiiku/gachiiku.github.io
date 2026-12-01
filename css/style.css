@@ -1263,3 +1263,12 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .cr-tbl tr.is-win .cr-tri .ln.is-me { outline-color: var(--gold, #c99a12); }
 @media (max-width: 600px) { .cr-tri { gap: 2px; } .cr-tri .ln { width: 18px; height: 18px; font-size: 11px; } }
 .cr-x { display: inline-block; margin-left: 4px; color: var(--red); font-weight: 700; }
+
+/* 予選得点率・準優の当落 */
+.sr-st { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--line, #e5e7eb); color: inherit; }
+.sr-st.is-sure { background: #16a34a; color: #fff; }
+.sr-st.is-sure-ish { background: #dcfce7; color: #166534; }
+.sr-st.is-border { background: #fef3c7; color: #92400e; }
+.sr-st.is-no { background: #e5e7eb; color: #6b7280; }
+.sr-cond { display: block; margin-top: 3px; }
+.sr-cond b { color: #dc2626; }

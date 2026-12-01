@@ -144,6 +144,37 @@ window.WAKE_READY.then((first) => {
   const loadExKado = () => fetch('data/exkado.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
     .then((d) => { if (d) exk = d; }).catch(() => {});
 
+  // ---------- 節間の得点率・準優の当落（data/series.json） ----------
+  let series = { venues: {} };
+  const loadSeries = () => fetch('data/series.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (d) series = d; }).catch(() => {});
+  const SPT = { 1: 10, 2: 8, 3: 6, 4: 4, 5: 2, 6: 1 };
+  function seriesRows(v, r, boats, sec, row) {
+    const S = series.venues && series.venues[String(v.id)];
+    if (!S || series.date !== date) return '';
+    const ST = { sure: ['当確', 'is-sure'], in: ['準優出', 'is-sure'], no: [S.done ? '予選落ち' : '圏外', 'is-no'], out: ['賞典除外', 'is-no'], border: ['ボーダー', 'is-border'] };
+    const cond = (x) => {
+      if (!x || x.st !== 'border' || !S.last || x.need == null || !x.rest.includes(r.no)) return '';
+      const k = x.rest.length;
+      if (k >= 2) return `残り${k}走で<b>計${Math.ceil(x.need)}点</b>`;
+      if (x.need <= 1) return '<b>完走で圏内</b>';
+      if (x.need > 10) return '<b>1着でも厳しい</b>';
+      const f = [1, 2, 3, 4, 5, 6].filter((i) => SPT[i] >= x.need).pop();
+      return f === 1 ? '<b>1着条件</b>' : `<b>${f}着以内</b>`;
+    };
+    const label = (x) => {
+      if (!x) return '—';
+      let [t, c] = ST[x.st] || ['', ''];
+      if (x.st === 'border' && !S.last) [t, c] = x.rank <= 18 ? ['暫定圏内', 'is-sure-ish'] : ['暫定圏外', 'is-border'];
+      return `<span class="sr-st ${c}">${t}</span>`;
+    };
+    const what = S.done ? '予選の最終成績' : S.last ? `予選最終日・ボーダー見込み ${S.border.toFixed(2)}` : `予選${S.day}日目・${S.junyu}日目が準優`;
+    return sec('予選得点率', `${what}・1着10点〜6着1点の目安`)
+      + row('得点率<br><small>出走数</small>', ({ b }) => { const x = S.racers[String(b.no)]; return x ? `<b>${x.rate.toFixed(2)}</b><small>${x.n}走・${x.p}点</small>` : '—'; })
+      + row('順位', ({ b }) => { const x = S.racers[String(b.no)]; return x && x.rank ? `<b>${x.rank}</b><small>/ ${S.n}人</small>` : '—'; })
+      + row('準優出<br><small>何着条件</small>', ({ b }) => { const x = S.racers[String(b.no)]; return label(x) + (cond(x) ? `<small class="sr-cond">${cond(x)}</small>` : ''); });
+  }
+
   // ---------- 選手コメント（各場の公式サイトから。出している場だけ） ----------
   let comments = { venues: {} };
   const loadComments = () => fetch('data/comments.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
@@ -211,7 +242,7 @@ window.WAKE_READY.then((first) => {
     syncUrl();
     renderNav(v, r);
     const my = ++seq;
-    const [data] = await Promise.all([Promise.all(r.boats.map((b) => racer(b.no))), loadMev(), loadMotors(v.id), loadComments(), loadExKado(), window.GTAG ? GTAG.load() : null, loadRaceCourses(date).then((m) => {
+    const [data] = await Promise.all([Promise.all(r.boats.map((b) => racer(b.no))), loadMev(), loadMotors(v.id), loadComments(), loadSeries(), loadExKado(), window.GTAG ? GTAG.load() : null, loadRaceCourses(date).then((m) => {
       const c = m && m[`${v.id}-${r.no}`];
       if (c) r.boats.forEach((b) => { b.raceCourse = c[b.no]; });
     })]);
@@ -437,6 +468,7 @@ window.WAKE_READY.then((first) => {
       </tbody></table></div>`;
     const data2 = `<div class="rc-scroll"><table class="rc-tbl">${head}
       <tbody>
+        ${seriesRows(v, r, boats, sec, row)}
         ${sec('スタートデータ')}
         ${row('平均ST<br><small>全国</small>', ({ b }) => num(b.st, st2, bestSt))}
         ${row('今節平均ST', (x) => num(serSt[x.i], st2, best(serSt, true)))}

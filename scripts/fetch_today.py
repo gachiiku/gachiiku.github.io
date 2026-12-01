@@ -161,6 +161,12 @@ def parse_resultlist(page):
     return results
 
 
+def parse_raceresult(page):
+    """結果ページ → {艇番: 着順の表記}（'１' 'Ｆ' '欠' '転' など）"""
+    rows = re.findall(r'<td class="is-fs14">([^<]*)</td>\s*<td class="is-fs14 is-fBold is-boatColor\d">(\d)</td>', page)
+    return {lane: text(c) for c, lane in rows}
+
+
 # ---------------------------------------------------------------- 直前情報
 WIND_DIR = {i: d for i, d in enumerate(
     ['', '北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東',
@@ -307,7 +313,17 @@ def update_live(v, hd, now_min):
     jcd = v['id']
     results = parse_resultlist(get(f'resultlist?jcd={jcd:02d}&hd={hd}'))
     for race in v['races']:
+        old = race.get('result') or {}
         race['result'] = results.get(race['no']) or race.get('result')
+        if race['result'] and old.get('full'):
+            race['result']['full'] = old['full']
+    # 得点率の計算用に、終わったレースの全着順（F・欠場なども）を結果ページから取る
+    for race in v['races']:
+        res = race['result']
+        if res and not res.get('canceled') and not res.get('full'):
+            full = parse_raceresult(get(f'raceresult?rno={race["no"]}&jcd={jcd:02d}&hd={hd}'))
+            if len(full) >= 5:
+                res['full'] = full
 
     # 展示は締切の20分前ごろに出るので、30分以内のレースだけ見に行く
     upcoming = [r for r in v['races'] if not r['result'] and r['deadline'] and r['deadline'] - now_min <= 30]
@@ -338,6 +354,12 @@ def save(data, main_file=True):
     tmp.write_text(body, encoding='utf-8')
     tmp.replace(archive)
     write_days()
+    if main_file:
+        try:
+            import series
+            series.OUT.write_text(json.dumps(series.build(data), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        except Exception as e:
+            print(f'節間成績の作成に失敗: {e}')
     print(f'書き出し: {OUT if main_file else archive} ({len(body) // 1024}KB) {data["updatedAt"]}')
 
 

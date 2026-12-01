@@ -26,8 +26,10 @@
       const keep = bs.filter((_, i) => m & (1 << i));
       if (keep.some((b, i) => i && keep[i - 1][key] > b[key])) continue; // 残した艇はコースが枠番順のまま
       // 残す艇が多いほど良い。同じなら、内へ入った艇を「動いた艇」とみる（隣どうしの入れ替わりは外の艇の前づけ）
-      // ただし6コースへ出た艇（新人などが大外に出る）は、その艇が動いたとみる（5号艇が6コースに出た → 6号艇は前づけではない）
-      const score = keep.length * 100 - keep.reduce((t, b) => t + Math.max(0, b.lane - b[key]) + (b[key] === 6 && b.lane < 6 ? 3 : 0), 0);
+      // ただし新人が6コースへ出たときは、その新人が動いたとみる（新人の5号艇が6コースに出た → 6号艇は前づけではない）
+      // 新人＝B2級か、登録番号5300以上（ここ3年ほどのデビュー）
+      const rookie = (b) => b.cls === 'B2' || b.no >= 5300;
+      const score = keep.length * 100 - keep.reduce((t, b) => t + Math.max(0, b.lane - b[key]) + (b[key] === 6 && b.lane < 6 && rookie(b) ? 3 : 0), 0);
       if (!best || score > best.score) best = { score, keep: new Set(keep) };
     }
     bs.forEach((b) => {

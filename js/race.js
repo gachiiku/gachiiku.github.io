@@ -77,8 +77,11 @@ window.WAKE_READY.then((first) => {
     return v.races.filter((x) => x.boats.some((b) => b.no === no)).map((x) => {
       const b = x.boats.find((y) => y.no === no);
       const ord = x.result && x.result.order ? x.result.order.indexOf(b.lane) : -1;
+      // 全着順（結果ページから取ったもの）があれば4着以下・F・欠場なども出す
+      const f = x.result && x.result.full ? String(x.result.full[b.lane] || '').replace(/[０-９Ａ-Ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim() : '';
+      const fp = /^[1-6]$/.test(f) ? +f : f ? f.replace(/\d/g, '') : null;
       return { r: x.no, lane: b.lane, course: null, st: null,
-        pos: x.result ? (x.result.canceled ? '中' : ord >= 0 ? ord + 1 : '4-') : null };
+        pos: x.result ? (x.result.canceled ? '中' : fp != null && fp !== '' ? fp : ord >= 0 ? ord + 1 : '4-') : null };
     });
   }
   function seriesRuns(s, v) {

@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261201b">
+  <link rel="stylesheet" href="css/style.css?v=20261202b">
 </head>
 <body>
   <!-- ===== Header ===== -->
@@ -67,6 +67,21 @@
     </section>
 
     <!-- ===== 本日の開催場 ===== -->
+    <!-- ===== ガチイク侍の収支 ===== -->
+    <a class="sm-bnr" href="samurai.html">
+      <img src="img/samurai.svg?v=2" alt="" width="48" height="48">
+      <span class="sm-bnr__t"><b>ガチイク侍の収支</b><small>全レース1レース5,000円で買ったら？</small></span>
+      <span class="sm-bnr__v" id="sm-bnr-v"></span><span class="sm-bnr__go">›</span>
+    </a>
+    <script>
+      fetch('data/samurai/index.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])).then((a) => {
+        const s = a[a.length - 1]; if (!s) return;
+        const el = document.getElementById('sm-bnr-v');
+        el.className = `sm-bnr__v ${s.diff > 0 ? 'is-plus' : s.diff < 0 ? 'is-minus' : ''}`;
+        el.innerHTML = `<small>${+s.date.slice(4, 6)}/${+s.date.slice(6)} ${s.hit}/${s.n}R的中</small>${s.diff > 0 ? '+' : s.diff < 0 ? '-' : '±'}${Math.abs(s.diff).toLocaleString()}円`;
+      }).catch(() => {});
+    </script>
+
     <section class="sec" id="venues">
       <div class="sec__head">
         <h2 class="sec__title">本日の開催場 <small class="sec__sub">締切が近い順</small></h2>
@@ -81,6 +96,7 @@
     </section>
 
     <div class="ad-slot" data-ad="top" aria-label="広告"></div>
+
 
     <!-- ===== 場傾向ランキング ===== -->
     <section class="sec" id="ranking">
@@ -125,6 +141,7 @@
         <li><a href="#venues">今日の出走表</a></li>
         <li><a href="#ranking">場傾向（イン逃げ率・万舟率）</a></li>
         <li><a href="#finder">条件でレースを探す</a></li>
+        <li><a href="samurai.html">ガチイク侍（AI予想）の収支</a></li>
       </ul>
     </section>
   </main>
@@ -133,7 +150,7 @@
     <div class="ftr__inner">
       <div class="logo"><span class="logo__mark">G</span><span class="logo__txt">GACHIIKU<small>ボートレース データ</small></span></div>
       <nav class="ftr__nav">
-        <a href="#venues">出走表</a><a href="#ranking">場傾向</a><a href="#finder">レース検索</a><a href="players.html">選手</a>
+        <a href="#venues">出走表</a><a href="#ranking">場傾向</a><a href="#finder">レース検索</a><a href="samurai.html">侍の収支</a><a href="players.html">選手</a>
         <a href="terms.html#terms">利用規約</a><a href="terms.html#privacy">プライバシーポリシー</a><a href="terms.html#contact">お問い合わせ</a>
       </nav>
       <p class="ftr__note">※ GACHIIKUは非公式のファンサイトです（<a href="terms.html#about">本サイトについて</a>）。出走表・結果データの出典：BOAT RACE オフィシャルウェブサイト。舟券の購入は20歳になってから。</p>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12305f">
+  <title>ガチイク侍の収支｜GACHIIKU</title>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4046510253561094" crossorigin="anonymous"></script>
+  <meta name="description" content="AI予想「ガチイク侍」が全レースを1レース5000円で買ったらどうなるか。その日の収支をレースごとに記録します。">
+  <link rel="canonical" href="https://gachiikuboat.com/samurai.html">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=20261202b">
+</head>
+<body>
+  <header class="hdr">
+    <div class="hdr__inner">
+      <a class="logo" href="index.html" aria-label="GACHIIKU トップ">
+        <span class="logo__mark">G</span>
+        <span class="logo__txt">GACHIIKU<small>ボートレース データ</small></span>
+      </a>
+      <nav class="nav" aria-label="メイン">
+        <a href="index.html#venues">出走表</a>
+        <a href="index.html#ranking">場傾向</a>
+        <a href="samurai.html" class="is-on">侍の収支</a>
+        <a href="players.html">選手</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="sm">
+    <div class="sm-head">
+      <img src="img/samurai.svg?v=2" alt="ガチイク侍" width="72" height="72">
+      <div>
+        <h1>ガチイク侍の収支</h1>
+        <p>侍のAI予想で、<b>全レースを1レース5,000円</b>ずつ3連単で買ったらどうなるか。レースが終わるたびに足していきます。</p>
+      </div>
+    </div>
+    <div class="sm-date"><select id="sm-day" aria-label="日付"></select></div>
+    <div id="sm-sum"></div>
+    <h2 class="sm-h">レースごとの収支 <small id="sm-cnt"></small></h2>
+    <div class="sm-seg seg seg--sm"><button data-f="all" class="is-on">すべて</button><button data-f="hit">的中だけ</button></div>
+    <div id="sm-list"></div>
+    <h2 class="sm-h">日ごとの収支</h2>
+    <div id="sm-days"></div>
+    <p class="sm-note">買い方：侍の3連単の確率が<b>5%以上の組を、確率の高い順に最大8点</b>。5,000円を確率に比例して100円単位で配ります（各組最低100円）。欠場艇を含む組は返還、レース中止は買いません。予想は展示のあとのデータ（展示タイム・展示の進入）で計算します。この買い方は、過去1,564レース（11/22〜12/1）で7通り試して回収率が一番高かったものです（82.8%）。<br>実際に舟券を買った記録ではなく、予想の成績を見るための計算です。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
+  </main>
+
+  <footer class="ftr">
+    <div class="ftr__inner">
+      <div class="logo"><span class="logo__mark">G</span><span class="logo__txt">GACHIIKU<small>ボートレース データ</small></span></div>
+      <nav class="ftr__nav">
+        <a href="index.html#venues">出走表</a><a href="index.html#ranking">場傾向</a><a href="samurai.html">侍の収支</a><a href="players.html">選手</a>
+        <a href="terms.html#terms">利用規約</a><a href="terms.html#privacy">プライバシーポリシー</a><a href="terms.html#contact">お問い合わせ</a>
+      </nav>
+      <p class="ftr__note">※ GACHIIKUは非公式のファンサイトです（<a href="terms.html#about">本サイトについて</a>）。出走表・結果データの出典：BOAT RACE オフィシャルウェブサイト。舟券の購入は20歳になってから。</p>
+    </div>
+  </footer>
+
+  <script>
+  (() => {
+    const yen = (n) => `${n < 0 ? '-' : ''}${Math.abs(n).toLocaleString()}円`;
+    const sgn = (n) => `${n > 0 ? '+' : n < 0 ? '-' : '±'}${Math.abs(n).toLocaleString()}円`;
+    const cls = (n) => (n > 0 ? 'is-plus' : n < 0 ? 'is-minus' : '');
+    const md = (d) => `${+d.slice(4, 6)}/${+d.slice(6)}`;
+    const wd = (d) => '日月火水木金土'[new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6)).getDay()];
+    const hm = (m) => (m == null ? '' : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`);
+    const chip = (k) => k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('');
+    const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    let filter = 'all', cur = null;
+
+    function render(d) {
+      cur = d;
+      const s = d.sum, today = d.date === idx[idx.length - 1].date && s.n < s.all;
+      document.getElementById('sm-sum').innerHTML = `<div class="sm-sum card">
+        <div class="sm-sum__main"><span>${md(d.date)}（${wd(d.date)}）の収支${today ? '<em>途中経過</em>' : ''}</span>
+          <b class="${cls(s.diff)}">${sgn(s.diff)}</b></div>
+        <div class="sm-sum__grid">
+          <div><span>投資</span><b>${yen(s.bet)}</b></div>
+          <div><span>払戻</span><b>${yen(s.ret)}</b></div>
+          <div><span>回収率</span><b class="${s.roi >= 100 ? 'is-plus' : ''}">${s.roi}%</b></div>
+          <div><span>的中</span><b>${s.hit}<small>/${s.n}R</small></b></div>
+          <div><span>的中率</span><b>${s.n ? (s.hit / s.n * 100).toFixed(1) : 0}%</b></div>
+          <div><span>最高払戻</span><b>${yen(s.best)}</b></div>
+        </div>
+        ${today ? `<p class="sm-sum__rest">あと${s.all - s.n}レース。レースが終わるたびに足していきます（約3分おき）。</p>` : ''}
+      </div>`;
+      document.getElementById('sm-cnt').textContent = `${s.n}レース`;
+      let run = 0;
+      const rows = d.races.map((x) => {
+        run += x.ret - (d.budget - x.refund);
+        return { x, run };
+      });
+      const shown = rows.filter(({ x }) => filter === 'all' || x.ret).reverse();
+      document.getElementById('sm-list').innerHTML = shown.length ? shown.map(({ x, run }) => {
+        const diff = x.ret - (d.budget - x.refund);
+        return `<details class="sm-race ${x.ret ? 'is-hit' : ''}">
+          <summary>
+            <span class="sm-race__t">${hm(x.dl)}</span>
+            <a class="sm-race__v" href="race.html?j=${x.j}&r=${x.r}&d=${d.date}">${x.v} ${x.r}R</a>
+            <span class="sm-race__res">${chip(x.res)}</span>
+            <span class="sm-race__d ${x.ret ? 'is-plus' : cls(diff)}">${x.ret ? `的中 ${yen(x.ret)}<small class="${cls(diff)}">${sgn(diff)}</small>` : sgn(diff)}</span>
+            <span class="sm-race__run ${cls(run)}">累計 ${sgn(run)}</span>
+          </summary>
+          <div class="sm-bets">${x.bets.map(([k, y]) => `<span class="${k === x.res ? 'is-hit' : ''}">${chip(k)}<b>${y.toLocaleString()}円</b></span>`).join('')}</div>
+          <p class="sm-race__m">3連単 ${x.res}：${x.pay.toLocaleString()}円（100円あたり）${x.refund ? `・返還 ${yen(x.refund)}` : ''}${x.ex ? '' : '・展示前のデータで計算'}</p>
+        </details>`;
+      }).join('') : '<p class="sm-empty">まだ終わったレースがありません。</p>';
+    }
+
+    function days() {
+      let t = { bet: 0, ret: 0, n: 0, hit: 0 };
+      const rows = [...idx].reverse().map((s) => {
+        t.bet += s.bet; t.ret += s.ret; t.n += s.n; t.hit += s.hit;
+        return `<tr data-d="${s.date}"><th>${md(s.date)}<small>（${wd(s.date)}）</small></th><td>${s.hit}<small>/${s.n}R</small></td><td>${s.roi}%</td><td class="${cls(s.diff)}">${sgn(s.diff)}</td></tr>`;
+      }).join('');
+      document.getElementById('sm-days').innerHTML = `<div class="rc-scroll"><table class="sm-days">
+        <thead><tr><th>日付</th><th>的中</th><th>回収率</th><th>収支</th></tr></thead><tbody>${rows}</tbody>
+        <tfoot><tr><th>通算</th><td>${t.hit}<small>/${t.n}R</small></td><td>${t.bet ? (t.ret / t.bet * 100).toFixed(1) : 0}%</td><td class="${cls(t.ret - t.bet)}">${sgn(t.ret - t.bet)}</td></tr></tfoot></table></div>`;
+    }
+
+    let idx = [];
+    async function load(day) {
+      const d = await get(`data/samurai/${day}.json`);
+      if (d) render(d);
+    }
+    (async () => {
+      idx = (await get('data/samurai/index.json')) || [];
+      if (!idx.length) { document.getElementById('sm-sum').innerHTML = '<p class="sm-empty">まだ記録がありません。</p>'; return; }
+      const sel = document.getElementById('sm-day');
+      sel.innerHTML = [...idx].reverse().map((s) => `<option value="${s.date}">${md(s.date)}（${wd(s.date)}）${sgn(s.diff)}</option>`).join('');
+      const q = new URLSearchParams(location.search).get('d');
+      const day = q && idx.some((s) => s.date === q) ? q : idx[idx.length - 1].date;
+      sel.value = day;
+      sel.onchange = () => { history.replaceState(null, '', `?d=${sel.value}`); load(sel.value); };
+      document.getElementById('sm-days').onclick = (e) => {
+        const tr = e.target.closest('tr[data-d]');
+        if (tr) { sel.value = tr.dataset.d; sel.onchange(); scrollTo({ top: 0, behavior: 'smooth' }); }
+      };
+      document.querySelector('.sm-seg').onclick = (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        filter = b.dataset.f;
+        document.querySelectorAll('.sm-seg button').forEach((x) => x.classList.toggle('is-on', x === b));
+        if (cur) render(cur);
+      };
+      days();
+      await load(day);
+      // 今日の分は3分おきに読み直す
+      setInterval(async () => {
+        if (sel.value !== idx[idx.length - 1].date || document.hidden) return;
+        const n = await get('data/samurai/index.json');
+        if (n) { idx = n; days(); }
+        load(sel.value);
+      }, 180000);
+    })();
+  })();
+  </script>
+</body>
+</html>

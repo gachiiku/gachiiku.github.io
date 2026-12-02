@@ -183,7 +183,7 @@ def main():
 
     today = datetime.now().strftime('%Y-%m-%d')
     urls = [(BASE, 'hourly', '1.0'), (BASE + 'players.html', 'daily', '0.8'), (BASE + 'race.html', 'hourly', '0.5'),
-            (BASE + 'terms.html', 'monthly', '0.2')]
+            (BASE + 'samurai.html', 'hourly', '0.6'), (BASE + 'terms.html', 'monthly', '0.2')]
     urls += [(f'{BASE}r/{r["no"]}.html', 'daily', '0.6') for r in rows]
     body = ''.join(f'  <url><loc>{u}</loc><lastmod>{today}</lastmod><changefreq>{c}</changefreq><priority>{p}</priority></url>\n'
                    for u, c, p in urls)

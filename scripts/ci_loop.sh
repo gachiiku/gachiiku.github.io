@@ -16,6 +16,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
     git pull -q --rebase origin main || git rebase --abort 2>/dev/null
     python -u scripts/fetch_today.py || echo 'fetch_today 失敗（次の回に再挑戦）'
     python -u scripts/fetch_comments.py || echo '選手コメントの取得に失敗'
+    python -u scripts/samurai.py || echo '侍の収支の計算に失敗'
     Y=$(date -d yesterday +%Y)
     D=$(date -d yesterday +%Y%m%d)
     if [ ! -f "data/hist/$Y/$D.json.gz" ]; then

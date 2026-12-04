@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261202b">
+  <link rel="stylesheet" href="css/style.css?v=20261204b">
 </head>
 <body>
   <header class="hdr">
@@ -40,12 +40,14 @@
     </div>
     <div class="sm-date"><select id="sm-day" aria-label="日付"></select></div>
     <div id="sm-sum"></div>
-    <h2 class="sm-h">レースごとの収支 <small id="sm-cnt"></small></h2>
+    <div id="sm-learn"></div>
+    <h2 class="sm-h">レースごとの収支と反省会 <small id="sm-cnt"></small></h2>
     <div class="sm-seg seg seg--sm"><button data-f="all" class="is-on">すべて</button><button data-f="hit">的中だけ</button></div>
     <div id="sm-list"></div>
     <h2 class="sm-h">日ごとの収支</h2>
     <div id="sm-days"></div>
-    <p class="sm-note">買い方：侍の3連単の確率が<b>5%以上の組を、確率の高い順に最大8点</b>。5,000円を確率に比例して100円単位で配ります（各組最低100円）。欠場艇を含む組は返還、レース中止は買いません。予想は展示のあとのデータ（展示タイム・展示の進入）で計算します。この買い方は、過去1,564レース（11/22〜12/1）で7通り試して回収率が一番高かったものです（82.8%）。<br>実際に舟券を買った記録ではなく、予想の成績を見るための計算です。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
+    <p class="sm-note"><b>侍（v2）の予想</b>：場のコース別の傾向、選手のコース別成績・ST・決まり手の癖（1コースの負け方×攻める艇の勝ち方）、勝率・モーター・展示タイム、そしてレースが終わるたびの答え合わせ（モーターと選手が侍の見込みより何点上・下で走っているか）から、1着・2着・3着を別々に計算します。重みは2023〜2026年6月の約19万レースで学習。学習に使っていない2.4万レース（2026/7〜12/3）で、3連単の上位10点に入る割合 52.3%（旧侍 46.7%）。<br>
+      <b>買い方</b>：3連単の確率の高い順に、確率の合計が<b>55%に届くまで（5〜24点）</b>。5,000円を確率に比例して100円単位で配ります（各組最低100円）。欠場艇を含む組は返還、レース中止は買いません。予想は展示のあとのデータで計算します。同じ期間（11/22〜12/1）で比べると、的中率は旧侍 30.6% → 56.7%、回収率は 82.8% → 82.3% でした。11/22〜12/3 の記録は、侍v2 でその日の朝までのデータだけを使って計算し直したものです。<br>実際に舟券を買った記録ではなく、予想の成績を見るための計算です。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
   </main>
 
   <footer class="ftr">
@@ -88,8 +90,29 @@
         ${today ? `<p class="sm-sum__rest">あと${s.all - s.n}レース。レースが終わるたびに足していきます（約3分おき）。</p>` : ''}
       </div>`;
       document.getElementById('sm-cnt').textContent = `${s.n}レース`;
+      // 反省会のまとめ（v2 のみ）
+      const L = d.learn || {};
+      const k = L.kinds || {};
+      const pm = (v) => (v == null ? '±0' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`);
+      const mrow = (m) => `<li><b>${m.v} ${m.motor}号機</b><span class="${cls(m.sum)}">${m.sum > 0 ? '+' : ''}${m.sum}点</span><small>${m.n}走・補正 ${pm(m.adj)}/走</small></li>`;
+      const rrow = (m) => `<li><b>${m.name}</b><span class="${cls(m.sum)}">${m.sum > 0 ? '+' : ''}${m.sum}点</span><small>${m.n}走・補正 ${pm(m.adj)}/走</small></li>`;
+      const pend = d.races.filter((x) => !x.res).slice(0, 4);
+      document.getElementById('sm-learn').innerHTML = d.ver === 2 && s.n ? `<h2 class="sm-h">侍の反省会 <small>${md(d.date)}・終わった${s.n}レースから</small></h2>
+        <div class="sm-kinds">
+          <div><span>的中</span><b>${k.hit || 0}</b></div><div><span>本命1着・2,3着ずれ</span><b>${k.near || 0}</b></div>
+          <div><span>外れ</span><b>${k.miss || 0}</b></div><div><span>1コースのST遅れ</span><b>${k.st_late || 0}</b></div>
+          <div><span>選手の癖どおり</span><b>${k.kuse || 0}</b></div><div><span>侍の見立て外の荒れ</span><b>${k.upset || 0}</b></div>
+        </div>
+        <p class="sm-learn__d">侍はレースが終わるたびに「侍の見込み（期待される点数）」と実際の着順の点数を比べ、その差をモーター（直近120日）と選手（直近90日）ごとに貯めて、次のレースの予想に足しています。今日、見込みより走ったもの・走らなかったもの：</p>
+        <div class="sm-learn">
+          <div><h3>見込みより出ているモーター</h3><ul>${(L.mUp || []).filter((m) => m.sum > 0).map(mrow).join('') || '<li>—</li>'}</ul></div>
+          <div><h3>見込みより出ていないモーター</h3><ul>${(L.mDown || []).filter((m) => m.sum < 0).map(mrow).join('') || '<li>—</li>'}</ul></div>
+          <div><h3>見込みより走った選手</h3><ul>${(L.rUp || []).filter((m) => m.sum > 0).map(rrow).join('') || '<li>—</li>'}</ul></div>
+          <div><h3>見込みより走れなかった選手</h3><ul>${(L.rDown || []).filter((m) => m.sum < 0).map(rrow).join('') || '<li>—</li>'}</ul></div>
+        </div>
+        ${pend.length ? `<h2 class="sm-h">次のレースの侍の買い目</h2><div class="sm-next">${pend.map((x) => `<a href="race.html?j=${x.j}&r=${x.r}"><span>${hm(x.dl)}</span><b>${x.v} ${x.r}R</b><small>◎${x.p.indexOf(Math.max(...x.p)) + 1}号艇 ${Math.round(Math.max(...x.p) * 100)}%・${x.bets.length}点</small></a>`).join('')}</div>` : ''}` : '';
       let run = 0;
-      const rows = d.races.map((x) => {
+      const rows = d.races.filter((x) => x.res).map((x) => {
         run += x.ret - (d.budget - x.refund);
         return { x, run };
       });
@@ -106,6 +129,8 @@
           </summary>
           <div class="sm-bets">${x.bets.map(([k, y]) => `<span class="${k === x.res ? 'is-hit' : ''}">${chip(k)}<b>${y.toLocaleString()}円</b></span>`).join('')}</div>
           <p class="sm-race__m">3連単 ${x.res}：${x.pay.toLocaleString()}円（100円あたり）${x.refund ? `・返還 ${yen(x.refund)}` : ''}${x.ex ? '' : '・展示前のデータで計算'}</p>
+          ${x.rev ? `<div class="sm-rev sm-rev--${x.rev.v}"><b>${x.rev.head}</b><ul>${x.rev.lines.map((t) => `<li>${t}</li>`).join('')}</ul>
+            ${x.rev.learn && x.rev.learn.length ? `<p>次に活かす</p><ul class="sm-rev__l">${x.rev.learn.map((l) => `<li>${l.text}</li>`).join('')}</ul>` : ''}</div>` : ''}
         </details>`;
       }).join('') : '<p class="sm-empty">まだ終わったレースがありません。</p>';
     }

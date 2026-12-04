@@ -1,127 +1,203 @@
 #!/usr/bin/env python3
-"""ガチイク侍の収支（1レース5000円）を記録する → data/samurai/YYYYMMDD.json
+"""ガチイク侍（v2）の予想・買い目・収支・反省会 → data/samurai/YYYYMMDD.json
 
-侍の予想は js/ai.js の predict と同じ計算（ここで Python に写したもの）。
-  強さ = log(コース別1着率) + 0.3×全国勝率の差 + 0.1×モーター2連率の差/10 + 0.6×展示タイムの差×10 + 0.6×平均STの差×10
-  1着の確率 = ソフトマックス、3連単 = ハーヴィル式
-コース別1着率は、そのレースの日の前日までの直近1年（data/hist）。コースは展示のコース（展示前なら枠番）。
+予想（scripts/samurai_model.py）
+  場のコース別の傾向、選手のコース別成績・ST・決まり手の癖（1コースの負け方 × 攻める艇の勝ち方）、
+  勝率・当地勝率・モーター・展示タイム、そして「答え合わせの補正」
+  （モーターと選手が、侍の見込みより何点上・下で走っているか。モーター120日・選手90日。その日の結果もすぐ足す）
+  から、1着・2着・3着を別々に計算する。重みは2023〜2026/6の約19万レースで学習（scripts/samurai_train.py）。
 
-買い方（1レース5000円・100円単位）
-  確率の高い順に、1点の確率が MIN_P（5%）以上の組を買う（最大 MAX_PTS＝8点）。
-  過去1564レース（11/22〜12/1）で試した7通りの買い方で、回収率が一番高かった（82.8%）。
-  5000円を確率に比例して配り、100円単位に丸める（各組最低100円）。
-  欠場した艇を含む組は返還。レース中止は買わない。
+買い目（1レース5000円・100円単位）: BET の通り。欠場艇を含む組は返還、中止は買わない。
+反省会: 結果が出たら、当たり外れの理由（スタート・決まり手・選手の癖・モーター）と、補正がどう動いたかを書く。
+一度結果を記録したレースは作り直さない。
 
-一度記録したレース（結果が出たもの）は作り直さない（あとで選手データが変わっても、その日の買い目は変えない）。
-
-  python3 scripts/samurai.py            # data/today.json の日
-  python3 scripts/samurai.py 20261130   # data/archive の日（作り直す）
-  python3 scripts/samurai.py --bt 20261122 20261130   # 買い方の試算
+  python3 scripts/samurai.py                 # 今日（data/today.json）
+  python3 scripts/samurai.py --back 20261122 20261203   # 過去の日を作り直す（data/archive）
+  python3 scripts/samurai.py --bt 20261113 20261203     # 買い方の試算
 """
-import gzip
 import json
 import math
+import pickle
 import sys
-from collections import defaultdict
-from datetime import date, timedelta
+from collections import defaultdict, deque
+from datetime import timedelta
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import samurai_model as SM  # noqa: E402
+from samurai_state import State, hist_files, d8, ymd, HIST  # noqa: E402
+
+# キャッシュ（pickle）を、スクリプトとして実行しても import しても同じ名前で読めるように
+sys.modules.setdefault('samurai', sys.modules[__name__])
+
 ROOT = Path(__file__).resolve().parent.parent
-HIST = ROOT / 'data' / 'hist'
 OUT = ROOT / 'data' / 'samurai'
+CACHE = ROOT / 'data' / '.samurai_ctx.pkl'
 BUDGET = 5000
 UNIT = 100
-MIN_P = 0.05
-MAX_PTS = 8
-PRI = [55, 14, 12, 10, 6, 3]
-W = {'nat': 0.3, 'mot': 0.1, 'ex': 0.6, 'st': 0.6}
+BET = {'cover': 0.55, 'max': 24, 'min': 5}   # 3連単の確率の合計が55%に届くまで（5〜24点）、確率に比例して配る
+ADJ_M, ADJ_R = 120, 90
+Z = str.maketrans('０１２３４５６ＫＬＦＳ', '0123456KLFS')
 
 
-def d8(s):
-    return date(int(s[:4]), int(s[4:6]), int(s[6:]))
+def models():
+    return (json.loads((ROOT / 'data' / 'samurai_model_base.json').read_text(encoding='utf-8')),
+            json.loads((ROOT / 'data' / 'samurai_model.json').read_text(encoding='utf-8')))
 
 
-def ymd(d):
-    return d.strftime('%Y%m%d')
+def _zero():
+    return [0.0, 0]
 
 
-# ---------------------------------------------------------------- コース別1着率
-def load_hist(since, until):
-    """[since, until) の日の出走 → {日付: [(登番, コース, 着順)]}"""
-    out = {}
-    d = since
-    while d < until:
-        p = HIST / d.strftime('%Y') / f'{ymd(d)}.json.gz'
-        if p.exists():
-            day = json.load(gzip.open(p, 'rt', encoding='utf-8'))
-            out[ymd(d)] = [(e[0], e[2], e[4]) for v in day['venues'] for r in v['races'] for e in r['e'] if e[2]]
-        d += timedelta(days=1)
-    return out
+# ---------------------------------------------------------------- 材料（その日の朝の時点）
+class Ctx:  # noqa: E302
+    """State（直近の成績）と、答え合わせの補正（モーター・選手）を、日を追って進める"""
+
+    def __init__(self, base):
+        self.base = base
+        self.st = State()
+        self.adj = {'m': defaultdict(_zero), 'r': defaultdict(_zero)}
+        self.qm, self.qr = deque(), deque()
+        self.day = None
+
+    def expire(self, day):
+        self.st.expire(day)
+        lo_m, lo_r = ymd(d8(day) - timedelta(days=ADJ_M)), ymd(d8(day) - timedelta(days=ADJ_R))
+        for q, key, lo in ((self.qm, 'm', lo_m), (self.qr, 'r', lo_r)):
+            while q and q[0][0] < lo:
+                _, k, v = q.popleft()
+                self.adj[key][k][0] -= v
+                self.adj[key][k][1] -= 1
+
+    def add_resid(self, day, mkey, no, d):
+        if mkey:
+            self.adj['m'][mkey][0] += d
+            self.adj['m'][mkey][1] += 1
+            self.qm.append((day, mkey, d))
+        self.adj['r'][str(no)][0] += d
+        self.adj['r'][str(no)][1] += 1
+        self.qr.append((day, str(no), d))
+
+    def add_hist_day(self, day, data, learn=True):
+        """hist の1日分: 補正（侍の見込みとの差）を足してから、成績に足す"""
+        if learn:
+            for v in data['venues']:
+                jcd = v['jcd']
+                ven = self.st.venue(jcd)
+                for r in v['races']:
+                    es = r['e']
+                    if len(es) != 6 or sorted(e[2] or 0 for e in es) != [1, 2, 3, 4, 5, 6]:
+                        continue
+                    pos = {e[1]: e[4] for e in es}
+                    if any(isinstance(p, str) and p.startswith('K') for p in pos.values()):
+                        continue
+                    boats = [self.boat(e[0], e[1], e[2], jcd, e[5] if len(e) > 5 else None, e[7] if len(e) > 7 else None) for e in sorted(es, key=lambda e: e[1])]
+                    _, tri = SM.predict(boats, ven, self.base)
+                    E = SM.expected_points(SM.pos_probs([b['lane'] for b in boats], tri))
+                    for b in boats:
+                        self.add_resid(day, b['mkey'], b['no'], SM.POINT.get(pos[b['lane']], 0) - E[b['lane']])
+        self.st.add_day(day, data)
+        self.day = day
+
+    def boat(self, no, lane, c, jcd, mno, ex):
+        st = self.st
+        return {'no': no, 'lane': lane, 'c': c, 'cs': st.course_stats(no, c), 'nat': st.nat(no),
+                'local': st.local(no, jcd), 'motor': st.motor(jcd, mno) if mno else None,
+                'mkey': f'{jcd}-{mno}' if mno else '', 'ex': ex or None, 'fl': st.fl(no)}
 
 
-def c1y_for(hist, day):
-    """day の前日までの直近1年: {登番: [[n, 1着数] × 6コース]}"""
-    lo = ymd(d8(day) - timedelta(days=365))
-    t = defaultdict(lambda: [[0, 0] for _ in range(6)])
-    for dt, rows in hist.items():
-        if lo <= dt < day:
-            for no, c, pos in rows:
-                if isinstance(pos, str) and pos.startswith('K'):
-                    continue
-                a = t[no][c - 1]
-                a[0] += 1
-                if pos == 1:
-                    a[1] += 1
-    return t
+Ctx.__module__ = 'samurai'
+_zero.__module__ = 'samurai'
 
 
-# ---------------------------------------------------------------- 侍の予想（js/ai.js と同じ）
-def mean(xs):
-    xs = [x for x in xs if x is not None]
-    return sum(xs) / len(xs) if xs else None
+def context(day, base):
+    """day の朝の時点の Ctx（前日までの hist）。同じ日・同じ hist ならキャッシュを使う"""
+    last = max((p.name[:8] for p in HIST.glob('*/*.json.gz') if p.name[:8] < day), default='')
+    try:
+        c = pickle.loads(CACHE.read_bytes())
+        if c.get('day') == day and c.get('last') == last:
+            return c['ctx']
+    except Exception:
+        pass
+    ctx = Ctx(base)
+    learn_from = ymd(d8(day) - timedelta(days=ADJ_M + 1))
+    for dt, data in hist_files(d8(day) - timedelta(days=366 + ADJ_M), d8(day)):
+        ctx.expire(dt)
+        ctx.add_hist_day(dt, data, learn=dt >= learn_from)
+    ctx.expire(day)
+    try:
+        CACHE.write_bytes(pickle.dumps({'day': day, 'last': last, 'ctx': ctx}))
+    except Exception:
+        pass
+    return ctx
 
 
-def predict(boats, c1y):
-    f = []
-    for b in boats:
-        c = b.get('exCourse') or b['lane']
-        a = c1y.get(b['no'])
-        n, w = a[c - 1] if a else (0, 0)
-        r1 = w / n * 100 if n else PRI[c - 1]
-        f.append({'lane': b['lane'], 'c': c, 'r1': (r1 * n + PRI[c - 1] * 15) / (n + 15),
-                  'nat': b.get('nat'), 'mot': b.get('motor2'), 'ex': b.get('exTime') or None, 'st': b.get('st')})
-    m = {k: mean([x[k] for x in f]) for k in ('nat', 'mot', 'ex', 'st')}
-    has_ex = all(x['ex'] for x in f)
-    for x in f:
-        x['z'] = (math.log(max(x['r1'], 0.5))
-                  + (W['nat'] * (x['nat'] - m['nat']) if x['nat'] is not None else 0)
-                  + (W['mot'] * (x['mot'] - m['mot']) / 10 if x['mot'] is not None else 0)
-                  + (W['ex'] * (m['ex'] - x['ex']) * 10 if has_ex else 0)
-                  + (W['st'] * (m['st'] - x['st']) * 10 if x['st'] is not None else 0))
-    e = [math.exp(x['z']) for x in f]
-    tot = sum(e)
-    for x, v in zip(f, e):
-        x['p'] = v / tot
+# ---------------------------------------------------------------- 1レースの予想
+def race_boats(ctx, v, r):
+    bs = r['boats']
+    cs = [b.get('exCourse') or b['lane'] for b in bs]
+    if sorted(cs) != [1, 2, 3, 4, 5, 6]:
+        cs = [b['lane'] for b in bs]
+    return [ctx.boat(b['no'], b['lane'], c, v['id'], b.get('motorNo'), b.get('exTime')) for b, c in zip(bs, cs)]
+
+
+def predict_race(ctx, model, base, v, r, adj):
+    boats = race_boats(ctx, v, r)
+    ven = ctx.st.venue(v['id'])
+    X1, X2, X3 = SM.features(boats, ven)
+    A = [SM.adj_feats(adj, b) for b in boats]
+    p, tri = predict_with(X1, X2, X3, A, [b['c'] for b in boats], [b['lane'] for b in boats], model)
+    _, tb = SM.predict(boats, ven, base)
+    eb = SM.expected_points(SM.pos_probs([b['lane'] for b in boats], tb))
+    boats[0]['_ven'] = ven
+    return boats, X1, A, p, tri, eb
+
+
+def predict_with(X1, X2, X3, A, C, lanes, model):
+    w1, w2, w3 = model['w1'], model['w2'], model['w3']
+    ci = SM.F2.index('cond')
+    X1 = [x + a for x, a in zip(X1, A)]
+    X2 = [x + a for x, a in zip(X2, A)]
+    X3 = [x + a for x, a in zip(X3, A)]
+    p = SM.softmax([sum(a * b for a, b in zip(w1, x)) for x in X1])
     tri = []
-    for a in f:
-        for b in f:
-            for c in f:
-                if a is b or b is c or a is c:
-                    continue
-                tri.append(((a['lane'], b['lane'], c['lane']), a['p'] * (b['p'] / (1 - a['p'])) * (c['p'] / (1 - a['p'] - b['p']))))
+    for i in range(6):
+        rest = [j for j in range(6) if j != i]
+        z2 = []
+        for j in rest:
+            x = list(X2[j])
+            x[ci] = math.log(model['cp2'][C[i] - 1][C[j] - 1])
+            z2.append(sum(a * b for a, b in zip(w2, x)))
+        q = SM.softmax(z2)
+        for jj, j in enumerate(rest):
+            rest2 = [k for k in rest if k != j]
+            z3 = []
+            for k in rest2:
+                x = list(X3[k])
+                x[ci] = math.log(model['cp3'][f'{C[i]}{C[j]}'][C[k] - 1])
+                z3.append(sum(a * b for a, b in zip(w3, x)))
+            rr = SM.softmax(z3)
+            for kk, k in enumerate(rest2):
+                tri.append(((lanes[i], lanes[j], lanes[k]), p[i] * q[jj] * rr[kk]))
     tri.sort(key=lambda t: -t[1])
-    return tri, has_ex
+    return p, tri
 
 
 # ---------------------------------------------------------------- 買い方
-def allocate(tri, min_p=MIN_P, max_pts=MAX_PTS, budget=BUDGET):
-    pick = [t for t in tri if t[1] >= min_p][:max_pts] or tri[:1]
-    pick = pick[:budget // UNIT]
+def allocate(tri, cover=None, mx=None, mn=None):
+    cover = BET['cover'] if cover is None else cover
+    mx = BET['max'] if mx is None else mx
+    mn = BET['min'] if mn is None else mn
+    pick, s = [], 0.0
+    for k, p in tri:
+        if (s >= cover and len(pick) >= mn) or len(pick) >= mx:
+            break
+        pick.append((k, p))
+        s += p
+    units = BUDGET // UNIT
     tot = sum(p for _, p in pick)
-    units = budget // UNIT
     raw = [p / tot * units for _, p in pick]
     u = [max(1, int(x)) for x in raw]
-    # 余りは端数の大きい組から1口ずつ
     order = sorted(range(len(pick)), key=lambda i: -(raw[i] - int(raw[i])))
     i = 0
     while sum(u) < units:
@@ -133,139 +209,429 @@ def allocate(tri, min_p=MIN_P, max_pts=MAX_PTS, budget=BUDGET):
     return [(k, n * UNIT) for (k, _), n in zip(pick, u)]
 
 
-def settle(bets, res, absent):
-    """払戻（的中）と返還"""
+def settle(bets, res):
     order = tuple(res['order'][:3])
+    absent = {int(k) for k, c in (res.get('full') or {}).items() if str(c).translate(Z).strip()[:1] in ('K', '欠')}
     ret = refund = 0
     for k, yen in bets:
+        k = tuple(int(x) for x in str(k).split('-')) if isinstance(k, str) else tuple(k)
         if absent & set(k):
             refund += yen
-        elif tuple(k) == order:
+        elif k == order:
             ret += yen // 100 * res['payout']
     return ret, refund
 
 
-def absent_lanes(res):
-    full = res.get('full') or {}
-    z = str.maketrans('０１２３４５６ＫＬＦＳ', '0123456KLFS')
-    return {int(k) for k, c in full.items() if str(c).translate(z).strip()[:1] in ('K', '欠')}
+# ---------------------------------------------------------------- 言葉にする
+KIMN = [('差し', '差され'), ('まくり', '捲られ'), ('まくり差し', '捲られ差')]
+
+
+def word(name, b, card, ven, boats, adj):
+    """特徴を、数字の入った言葉にする"""
+    c, s = b['c'], b['cs']
+    n = s['n']
+    byc = {x['c']: x for x in boats}
+    p1 = (ven.get('p1') or SM.PRI1)[c - 1]
+    if name == 'skill':
+        return f'{c}コースの1着率 {s["w1"] / n * 100:.0f}%（{n}走・この場の平均 {p1 * 100:.0f}%）' if n else None
+    if name == 'r2':
+        p2 = (ven.get('p2') or SM.PRI2)[c - 1]
+        return f'{c}コースの2連率 {(s["w1"] + s["w2"]) / n * 100:.0f}%（平均 {(p1 + p2) * 100:.0f}%）' if n else None
+    if name == 'nat':
+        return f'勝率 {card["nat"]:.2f}' if card.get('nat') else None
+    if name == 'loc':
+        if not card.get('local') or not card.get('nat'):
+            return None
+        return f'当地勝率 {card["local"]:.2f}（全国 {card["nat"]:.2f}。この場が{"得意" if card["local"] > card["nat"] else "苦手"}）'
+    if name == 'motor':
+        return f'モーター2連率 {card["motor2"]:.1f}%' if card.get('motor2') is not None else None
+    if name in ('ex', 'ex_out'):
+        if not b.get('ex'):
+            return None
+        rank = sorted(x['ex'] for x in boats if x.get('ex')).index(b['ex']) + 1
+        return f'展示タイム {b["ex"]:.2f}（6艇で{rank}番目）'
+    if name == 'st':
+        return f'{c}コースの平均ST {s["st"]:.2f}' if s.get('st') else None
+    if name == 'slit':
+        nb = byc.get(c - 1 if c > 1 else 2)
+        if nb and s.get('st') and nb['cs'].get('st'):
+            return f'{"内" if c > 1 else "2コース"}の艇よりSTが平均{abs(nb["cs"]["st"] - s["st"]):.2f}{"速い" if s["st"] < nb["cs"]["st"] else "遅い"}'
+        return None
+    if name == 'att' and c >= 2 and byc.get(1):
+        inn = byc[1]['cs']
+        # 計算と同じく、出走数が少ないと全国の目安に寄せた数字で、一番効いている組み合わせを選ぶ
+        a = [SM.shrink(s['kim'][i + 2], n, SM.KPRI_ATT[c][i], 20) for i in range(3)]
+        lo = [SM.shrink(inn['kim'][i + 2], inn['n'], SM.KPRI_IN[i], 20) for i in range(3)]
+        best = max(range(3), key=lambda i: a[i] * lo[i] / (SM.KPRI_ATT[c][i] * SM.KPRI_IN[i]))
+        if a[best] * lo[best] >= SM.KPRI_ATT[c][best] * SM.KPRI_IN[best]:
+            return f'1コースの{KIMN[best][1]}率 {inn["kim"][best + 2]:.0f}% × この選手の{c}コース{KIMN[best][0]}率 {s["kim"][best + 2]:.0f}%（目安 {SM.KPRI_ATT[c][best]}%）'
+        worst = min(range(3), key=lambda i: a[i] / SM.KPRI_ATT[c][i])
+        return f'この選手の{c}コース{KIMN[worst][0]}率 {s["kim"][worst + 2]:.0f}%（目安 {SM.KPRI_ATT[c][worst]}%）。1コースを崩しにくい'
+    if name == 'threat' and c == 1:
+        o = max((x for x in boats if x['c'] >= 2), key=lambda x: sum(x['cs']['kim'][2:5]))
+        k = max(range(3), key=lambda i: o['cs']['kim'][i + 2])
+        base = SM.KPRI_ATT[o['c']][k]
+        return f'外の{o["c"]}コース（{o["lane"]}号艇）の{KIMN[k][0]}率 {o["cs"]["kim"][k + 2]:.0f}%（目安 {base}%）'
+    if name == 'mres':
+        m = adj['m'].get(b['mkey']) if b['mkey'] else None
+        return f'モーター（{b["mkey"].split("-")[1]}号機）が侍の見込みより平均{m[0] / m[1]:+.1f}点/走（直近{m[1]}走）' if m and m[1] else None
+    if name == 'rres':
+        r = adj['r'].get(str(b['no']))
+        return f'最近の調子：侍の見込みより平均{r[0] / r[1]:+.1f}点/走（直近{r[1]}走）' if r and r[1] else None
+    if name == 'fl':
+        return 'F持ち（スタートを控えやすい）'
+    return None
+
+
+def reasons(boats, X1, A, model, card, ven, adj):
+    """各艇の「上げた・下げた」理由（重み×特徴が6艇の平均から大きくずれているもの）"""
+    f1 = model['f1']
+    w = model['w1']
+    out = []
+    for b, x, a, cd in zip(boats, X1, A, card):
+        xx = list(x) + list(a)
+        contrib = []
+        for i, name in enumerate(f1):
+            if name in ('venue', 'nat_in', 'nbmk'):
+                continue
+            avg = sum((list(X1[j]) + list(A[j]))[i] for j in range(6)) / 6
+            contrib.append((w[i] * (xx[i] - avg), name))
+        contrib.sort(key=lambda t: -abs(t[0]))
+        words = []
+        for v, name in contrib:
+            if abs(v) < 0.12 or len(words) >= 3:
+                break
+            t = word(name, b, cd, ven, boats, adj)
+            if t:
+                words.append(['+' if v > 0 else '-', t])
+        out.append(words)
+    return out
+
+
+def describe_adj(adj, b):
+    m = adj['m'].get(b['mkey']) if b['mkey'] else None
+    r = adj['r'].get(str(b['no']))
+    return (round(m[0] / max(m[1], 1), 2) if m and m[1] else None, m[1] if m else 0,
+            round(r[0] / max(r[1], 1), 2) if r and r[1] else None, r[1] if r else 0)
+
+
+def review(x, boats, res, adj_before, adj_after, cs_in):
+    """反省会: 当たり外れの理由と、侍が学んだこと"""
+    order = res['order'][:3]
+    key = '-'.join(map(str, order))
+    p = {b['lane']: x['p'][i] for i, b in enumerate(boats)}
+    honmei = max(p, key=p.get)
+    bl = {b['lane']: b for b in boats}
+    crs = {int(k): v for k, v in (res.get('crs') or {}).items()}
+    st = {int(k): v for k, v in (res.get('st') or {}).items()}
+    kim = res.get('kim') or ''
+    full = {int(k): str(c).translate(Z).strip() for k, c in (res.get('full') or {}).items()}
+    lines = []
+    if x['ret']:
+        verdict = 'hit'
+        head = f'的中（{key}・{x["ret"]:,}円）'
+    elif order[0] == honmei:
+        verdict = 'near'
+        head = f'本命の{honmei}号艇は1着。2・3着が外れ'
+    else:
+        verdict = 'miss'
+        hp = full.get(honmei, '')
+        head = f'外れ。本命の{honmei}号艇は{hp + "着" if hp.isdigit() else hp or "着外"}'
+    w = order[0]
+    wc = crs.get(w) or bl[w]['c']
+    lines.append(f'{wc}コースの{w}号艇が「{kim or "?"}」で1着（侍の1着確率 {p[w] * 100:.0f}%）')
+    # スタート
+    if st:
+        sts = {l: v for l, v in st.items() if v and v > 0}
+        c1 = next((l for l, c in crs.items() if c == 1), None)
+        c2 = next((l for l, c in crs.items() if c == 2), None)
+        if c1 and c2 and c1 in sts and c2 in sts and sts[c1] - sts[c2] >= 0.05 and wc != 1:
+            lines.append(f'1コースの{c1}号艇のSTが{fmt_st(sts[c1])}と、2コース（{fmt_st(sts[c2])}）より遅れた')
+        if sts and w in sts:
+            best = min(sts.values())
+            if sts[w] == best and wc >= 3:
+                lines.append(f'{w}号艇がST{fmt_st(sts[w])}でスリット一番。そのまま攻めきった')
+        f = [l for l, v in st.items() if v is not None and v < 0]
+        if f:
+            lines.append(f'フライング: {"・".join(f"{l}号艇" for l in f)}')
+    # 選手の癖
+    inn = next((b for b in boats if (crs.get(b['lane']) or b['c']) == 1), None)
+    if inn and wc != 1:
+        s = inn['cs']
+        lose = {'差し': (2, '差され'), 'まくり': (3, '捲られ'), 'まくり差し': (4, '捲られ差')}.get(kim)
+        if lose and s['n'] >= 10:
+            rate = s['kim'][lose[0]]
+            avg = SM.KPRI_IN[lose[0] - 2]
+            if rate >= avg * 1.3:
+                lines.append(f'癖どおり：1コースの{inn["lane"]}号艇は{lose[1]}率 {rate:.0f}%（全国の目安 {avg}%）の選手')
+            elif rate <= avg * 0.6:
+                lines.append(f'癖の外：1コースの{inn["lane"]}号艇は{lose[1]}率 {rate:.0f}%と低い選手だった')
+    if wc >= 2 and kim in ('差し', 'まくり', 'まくり差し'):
+        s = bl[w]['cs']
+        i = {'差し': 2, 'まくり': 3, 'まくり差し': 4}[kim]
+        avg = SM.KPRI_ATT.get(wc, [1, 1, 1])[i - 2]
+        if s['n'] >= 10 and s['kim'][i] >= avg * 1.5:
+            lines.append(f'{w}号艇は{wc}コースで{kim}が多い選手（{s["kim"][i]:.0f}%、目安 {avg}%）。持ち味が出た')
+    # モーター・調子（今回の結果で補正がどう動いたか）
+    learn = []
+    for b in boats:
+        d = x['eb'][b['lane'] - 1]
+        fin = full.get(b['lane'], '')
+        pts = SM.POINT.get(int(fin), 0) if fin.isdigit() else 0
+        diff = pts - d
+        if abs(diff) >= 4:
+            m0 = describe_adj(adj_before, b)
+            m1 = describe_adj(adj_after, b)
+            mno = b['mkey'].split('-')[1] if b['mkey'] else '?'
+            if m1[0] is not None:
+                learn.append({'lane': b['lane'], 'diff': round(diff, 1), 'motor': mno, 'm0': m0[0], 'm1': m1[0], 'mn': m1[1],
+                              'text': f'{b["lane"]}号艇（{mno}号機）は見込みより{diff:+.1f}点。モーターの補正 {fmt_pm(m0[0])} → {fmt_pm(m1[0])}（{m1[1]}走）'})
+    if verdict == 'near':
+        P = {b['lane']: x['P'][i] for i, b in enumerate(boats)}
+        a, c = order[1], order[2]
+        lines.append(f'2着は{a}号艇（侍の2着確率 {P[a][1] * 100:.0f}%）、3着は{c}号艇（3着確率 {P[c][2] * 100:.0f}%）')
+    if not x['ret'] and verdict == 'miss' and p[w] < 0.08:
+        lines.append(f'侍の見立て（{w}号艇の1着 {p[w] * 100:.0f}%）を超える展開。荒れたレース')
+    return {'v': verdict, 'head': head, 'lines': lines, 'learn': sorted(learn, key=lambda t: -abs(t['diff']))[:3]}
+
+
+def fmt_st(v):
+    return f'{v:.2f}'.lstrip('0') if v < 1 else f'{v:.2f}'
+
+
+def fmt_pm(v):
+    return '±0' if v is None or abs(v) < 0.005 else f'{v:+.2f}'
 
 
 # ---------------------------------------------------------------- 1日分
-def build_day(data, hist, prev=None):
+def day_ledger(data, ctx, model, base, prev=None):
     day = data['date']
-    c1y = c1y_for(hist, day)
     done = {(x['j'], x['r']): x for x in (prev or {}).get('races', []) if x.get('res')}
-    races = []
-    for v in data['venues']:
-        if not v.get('open'):
+    adj = {'m': defaultdict(_zero, {k: list(v) for k, v in ctx.adj['m'].items()}),
+           'r': defaultdict(_zero, {k: list(v) for k, v in ctx.adj['r'].items()})}
+    races = [(v, r) for v in data['venues'] if v.get('open') for r in v.get('races', []) if len(r['boats']) == 6]
+    races.sort(key=lambda t: (t[1].get('deadline') or 0, t[0]['id']))
+    out = []
+    for v, r in races:
+        res = r.get('result')
+        key = (v['id'], r['no'])
+        if res and res.get('canceled'):
             continue
-        for r in v.get('races', []):
-            res = r.get('result')
-            if not res or res.get('canceled') or len(r['boats']) < 6:
-                continue
-            key = (v['id'], r['no'])
-            if key in done:
-                races.append(done[key])
-                continue
-            tri, has_ex = predict(r['boats'], c1y)
-            bets = allocate(tri)
-            ret, refund = settle(bets, res, absent_lanes(res))
-            races.append({
-                'j': v['id'], 'v': v['name'], 'r': r['no'], 'dl': r.get('deadline'), 'name': r['name'],
-                'bets': [['-'.join(map(str, k)), y] for k, y in bets], 'ex': has_ex,
-                'res': '-'.join(map(str, res['order'][:3])), 'pay': res['payout'],
-                'ret': ret, 'refund': refund,
-            })
-    races.sort(key=lambda x: (x['dl'] or 0, x['j']))
-    total_races = sum(1 for v in data['venues'] if v.get('open') for r in v.get('races', [])
-                      if not (r.get('result') or {}).get('canceled'))
-    bet = sum(BUDGET - x['refund'] for x in races)
-    ret = sum(x['ret'] for x in races)
+        if key in done:
+            x = done[key]
+            boats = race_boats(ctx, v, r)
+            if res and res.get('full'):
+                learn_from(adj, boats, x['eb'], res)
+            out.append(x)
+            continue
+        boats, X1, A, p, tri, eb = predict_race(ctx, model, base, v, r, adj)
+        bets = allocate(tri)
+        x = {'j': v['id'], 'v': v['name'], 'r': r['no'], 'dl': r.get('deadline'), 'name': r['name'],
+             'ex': all(b.get('exTime') for b in r['boats']),
+             'c': [b['c'] for b in boats],
+             'p': [round(a, 4) for a in p],
+             'P': [[round(a, 3) for a in v3] for v3 in SM.pos_probs([b['lane'] for b in boats], tri).values()],
+             'nm': [b['name'] for b in r['boats']],
+             'why': reasons(boats, X1, A, model, r['boats'], boats[0].get('_ven') or {}, adj),
+             'adj': [[describe_adj(adj, b)[0], describe_adj(adj, b)[1], describe_adj(adj, b)[2], describe_adj(adj, b)[3]] for b in boats],
+             'tri': [['-'.join(map(str, k)), round(q, 4)] for k, q in tri[:12]],
+             'bets': [['-'.join(map(str, k)), y] for k, y in bets],
+             'eb': [round(eb[b['lane']], 2) for b in boats]}
+        if res and res.get('order') and res.get('payout'):
+            ret, refund = settle(bets, res)
+            x.update({'res': '-'.join(map(str, res['order'][:3])), 'pay': res['payout'], 'ret': ret, 'refund': refund})
+            before = {'m': {k: list(v) for k, v in adj['m'].items()}, 'r': {k: list(v) for k, v in adj['r'].items()}}
+            if res.get('full'):
+                learn_from(adj, boats, x['eb'], res)
+                full = {int(k): str(c).translate(Z).strip() for k, c in res['full'].items()}
+                x['dpt'] = [None if full.get(b['lane'], '').startswith('K') else round((SM.POINT.get(int(full[b['lane']]), 0) if full.get(b['lane'], '').isdigit() else 0) - e, 2)
+                            for b, e in zip(boats, x['eb'])]
+            x['mk'] = [b['mkey'] for b in boats]
+            x['no'] = [b['no'] for b in boats]
+            x['rev'] = review(x, boats, res, before, adj, None)
+        out.append(x)
+    fin = [x for x in out if x.get('res')]
+    bet = sum(BUDGET - x['refund'] for x in fin)
+    ret = sum(x['ret'] for x in fin)
+    hon = sum(1 for x in fin if x['res'].split('-')[0] == str(x['p'].index(max(x['p'])) + 1))
     return {
-        'date': day, 'budget': BUDGET, 'rule': {'minP': MIN_P, 'maxPts': MAX_PTS},
-        'races': races,
-        'sum': {'n': len(races), 'all': total_races, 'hit': sum(1 for x in races if x['ret']),
+        'date': day, 'budget': BUDGET, 'rule': BET, 'ver': 2,
+        'races': out,
+        'sum': {'n': len(fin), 'all': len(out), 'hit': sum(1 for x in fin if x['ret']), 'hon': hon,
                 'bet': bet, 'ret': ret, 'diff': ret - bet, 'roi': round(ret / bet * 100, 1) if bet else 0,
-                'best': max((x['ret'] for x in races), default=0)},
+                'best': max((x['ret'] for x in fin), default=0)},
+        'learn': day_learn(fin, adj, ctx),
     }
+
+
+def learn_from(adj, boats, eb, res):
+    full = {int(k): str(c).translate(Z).strip() for k, c in (res.get('full') or {}).items()}
+    for b, e in zip(boats, eb):
+        f = full.get(b['lane'], '')
+        if f.startswith('K'):
+            continue
+        d = (SM.POINT.get(int(f), 0) if f.isdigit() else 0) - e
+        if b['mkey']:
+            adj['m'][b['mkey']][0] += d
+            adj['m'][b['mkey']][1] += 1
+        adj['r'][str(b['no'])][0] += d
+        adj['r'][str(b['no'])][1] += 1
+
+
+def day_learn(fin, adj, ctx):
+    """その日の反省会のまとめ: 外れ方の内訳と、侍の見込みより走った・走らなかったモーターと選手"""
+    kinds = defaultdict(int)
+    mot = defaultdict(lambda: [0.0, 0, '', ''])
+    rac = defaultdict(lambda: [0.0, 0, ''])
+    for x in fin:
+        rv = x.get('rev') or {}
+        kinds[rv.get('v', '?')] += 1
+        for t in rv.get('lines', []):
+            if 'STが' in t and '遅れ' in t:
+                kinds['st_late'] += 1
+            if t.startswith('癖どおり'):
+                kinds['kuse'] += 1
+            if '荒れた' in t:
+                kinds['upset'] += 1
+        for i, d in enumerate(x.get('dpt') or []):
+            if d is None:
+                continue
+            mk = (x.get('mk') or [''] * 6)[i]
+            if mk:
+                m = mot[mk]
+                m[0] += d
+                m[1] += 1
+                m[2] = x['v']
+                m[3] = mk.split('-')[1]
+            no = (x.get('no') or [0] * 6)[i]
+            if no:
+                r = rac[no]
+                r[0] += d
+                r[1] += 1
+                r[2] = (x.get('nm') or [''] * 6)[i]
+
+    def cur(kind, key):
+        a = adj[kind].get(key)
+        return round(a[0] / a[1], 2) if a and a[1] else None
+
+    ms = [{'v': v[2], 'motor': v[3], 'sum': round(v[0], 1), 'n': v[1], 'adj': cur('m', k)} for k, v in mot.items() if v[1]]
+    rs = [{'no': k, 'name': v[2], 'sum': round(v[0], 1), 'n': v[1], 'adj': cur('r', str(k))} for k, v in rac.items() if v[1]]
+    ms.sort(key=lambda t: -t['sum'])
+    rs.sort(key=lambda t: -t['sum'])
+    return {'kinds': dict(kinds), 'mUp': ms[:5], 'mDown': ms[::-1][:5], 'rUp': rs[:5], 'rDown': rs[::-1][:5]}
 
 
 def write(s):
     OUT.mkdir(parents=True, exist_ok=True)
-    p = OUT / f'{s["date"]}.json'
-    p.write_text(json.dumps(s, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    days = sorted(x.stem for x in OUT.glob('2*.json'))
+    (OUT / f'{s["date"]}.json').write_text(json.dumps(s, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     idx = []
-    for d in days:
+    for p in sorted(OUT.glob('2*.json')):
         try:
-            idx.append({'date': d, **json.loads((OUT / f'{d}.json').read_text(encoding='utf-8'))['sum']})
+            d = json.loads(p.read_text(encoding='utf-8'))
+            idx.append({'date': d['date'], 'ver': d.get('ver', 1), **d['sum']})
         except Exception:
             pass
     (OUT / 'index.json').write_text(json.dumps(idx, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 
 
-def run(data, rebuild=False):
+def run_today():
+    base, model = models()
+    data = json.loads((ROOT / 'data' / 'today.json').read_text(encoding='utf-8'))
     day = data['date']
+    ctx = context(day, base)
     p = OUT / f'{day}.json'
     prev = None
-    if not rebuild and p.exists():
+    if p.exists():
         prev = json.loads(p.read_text(encoding='utf-8'))
-    hist = load_hist(d8(day) - timedelta(days=366), d8(day))
-    s = build_day(data, hist, prev)
+        if prev.get('ver') != 2:
+            prev = None
+    s = day_ledger(data, ctx, model, base, prev)
     write(s)
-    return s
+    x = s['sum']
+    print(f'侍 {day}: {x["n"]}/{x["all"]}R 的中{x["hit"]} 収支{x["diff"]:+,}円 回収率{x["roi"]}%')
 
 
-def backtest(a, b):
-    days = []
+def back(a, b, bt=False):
+    """過去の日を順に（その日の朝までの材料で）作り直す。bt=True なら買い方の試算だけ"""
+    base, model = models()
+    ctx = context(a, base)
     d = d8(a)
+    rules = [(c, mx, mn) for c in (0.35, 0.45, 0.55, 0.6, 0.65, 0.7, 0.75) for mx, mn in ((15, 3), (24, 5), (40, 8))] + [('top', n, n) for n in (5, 10, 15, 20, 30)]
+    agg = {r: [0, 0, 0, 0] for r in rules}
     while d <= d8(b):
-        days.append(ymd(d))
-        d += timedelta(days=1)
-    hist = load_hist(d8(a) - timedelta(days=366), d8(b))
-    rules = [(0.0, 5), (0.0, 10), (0.01, 30), (0.02, 20), (0.03, 15), (0.04, 10), (0.05, 8)]
-    agg = {r: [0, 0, 0, 0] for r in rules}  # 賭け, 払戻, レース, 的中
-    for day in days:
+        day = ymd(d)
         try:
             data = json.loads((ROOT / 'data' / 'archive' / f'{day}.json').read_text(encoding='utf-8'))
         except Exception:
-            continue
-        c1y = c1y_for(hist, day)
-        for v in data['venues']:
-            for r in v.get('races', []):
-                res = r.get('result')
-                if not res or res.get('canceled') or len(r['boats']) < 6 or not res.get('payout'):
-                    continue
-                tri, _ = predict(r['boats'], c1y)
-                for rule in rules:
-                    if rule[0] == 0.0:
-                        bets = [(k, BUDGET // rule[1] // UNIT * UNIT) for k, _ in tri[:rule[1]]]
-                    else:
-                        bets = allocate(tri, rule[0], rule[1])
-                    ret, _ = settle(bets, res, set())
-                    x = agg[rule]
-                    x[0] += sum(y for _, y in bets)
-                    x[1] += ret
-                    x[2] += 1
-                    x[3] += 1 if ret else 0
-    for (mp, mx), (bet, ret, n, hit) in agg.items():
-        name = f'上位{mx}点 均等' if mp == 0 else f'確率{mp * 100:.0f}%以上(最大{mx}点) 確率比例'
-        print(f'{name:28s} レース{n} 的中{hit / n * 100:5.1f}% 回収率{ret / bet * 100:6.1f}% 収支{ret - bet:+,}円')
+            data = None
+        if data:
+            if bt:
+                for v in data['venues']:
+                    for r in v.get('races', []):
+                        res = r.get('result')
+                        if not res or res.get('canceled') or len(r['boats']) < 6 or not res.get('payout'):
+                            continue
+                        boats, X1, A, p, tri, eb = predict_race(ctx, model, base, v, r, ctx.adj)
+                        for rule in rules:
+                            if rule[0] == 'top':
+                                bets = [(k, BUDGET // rule[1] // UNIT * UNIT) for k, _ in tri[:rule[1]]]
+                            else:
+                                bets = allocate(tri, *rule)
+                            ret, _ = settle(bets, res)
+                            g = agg[rule]
+                            g[0] += sum(y for _, y in bets)
+                            g[1] += ret
+                            g[2] += 1
+                            g[3] += 1 if ret else 0
+            else:
+                enrich(data, day)
+                s = day_ledger(data, ctx, model, base)
+                write(s)
+                x = s['sum']
+                print(f'侍 {day}: {x["n"]}R 的中{x["hit"]} 本命1着{x["hon"]} 収支{x["diff"]:+,}円 回収率{x["roi"]}%', flush=True)
+        # 次の日へ（その日の hist を足す）
+        p = HIST / day[:4] / f'{day}.json.gz'
+        if p.exists():
+            import gzip
+            ctx.expire(day)
+            ctx.add_hist_day(day, json.load(gzip.open(p, 'rt', encoding='utf-8')))
+        d += timedelta(days=1)
+        ctx.expire(ymd(d))
+    if bt:
+        for rule, (bet, ret, n, hit) in agg.items():
+            name = f'上位{rule[1]}点 均等' if rule[0] == 'top' else f'確率合計{rule[0] * 100:.0f}%まで（{rule[2]}〜{rule[1]}点）'
+            print(f'{name:26s} {n}R 的中{hit / n * 100:5.1f}% 回収率{ret / bet * 100:6.1f}% 収支{ret - bet:+,}円')
+
+
+def enrich(data, day):
+    """結果ページの詳しい情報が無い日（12/1より前など）に、公式の競走成績（hist）から 全着順・進入・ST・決まり手 を足す"""
+    import gzip
+    p = HIST / day[:4] / f'{day}.json.gz'
+    if not p.exists():
+        return
+    h = json.load(gzip.open(p, 'rt', encoding='utf-8'))
+    hv = {v['jcd']: {r['r']: r for r in v['races']} for v in h['venues']}
+    for v in data['venues']:
+        for r in v.get('races', []):
+            res = r.get('result')
+            hr = hv.get(v['id'], {}).get(r['no'])
+            if not res or res.get('canceled') or not hr:
+                continue
+            if not res.get('full'):
+                res['full'] = {str(e[1]): ('K' if isinstance(e[4], str) and e[4].startswith('K') else str(e[4])) for e in hr['e']}
+            if 'kim' not in res:
+                res['kim'] = hr.get('kim') or ''
+                res['crs'] = {str(e[1]): e[2] for e in hr['e'] if e[2]}
+                res['st'] = {str(e[1]): e[3] for e in hr['e'] if e[3] is not None}
 
 
 def main():
     args = [x for x in sys.argv[1:] if not x.startswith('--')]
     if '--bt' in sys.argv:
-        return backtest(args[0], args[1])
-    if args:
-        data = json.loads((ROOT / 'data' / 'archive' / f'{args[0]}.json').read_text(encoding='utf-8'))
-        s = run(data, rebuild=True)
-    else:
-        data = json.loads((ROOT / 'data' / 'today.json').read_text(encoding='utf-8'))
-        s = run(data)
-    x = s['sum']
-    print(f'侍の収支 {s["date"]}: {x["n"]}R 的中{x["hit"]} 投資{x["bet"]:,} 払戻{x["ret"]:,} 収支{x["diff"]:+,}円')
+        return back(args[0], args[1], bt=True)
+    if '--back' in sys.argv:
+        return back(args[0], args[1])
+    run_today()
 
 
 if __name__ == '__main__':

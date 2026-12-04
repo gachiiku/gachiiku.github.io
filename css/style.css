@@ -1333,3 +1333,50 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .sm-bnr__v.is-minus { color: var(--l4); }
 .sm-bnr__go { font-size: 22px; color: var(--navy); }
 .ai-ledger { display: block; margin: 10px 0 4px; font-size: 13px; font-weight: 700; color: var(--navy); text-decoration: underline; }
+
+/* 侍v2: 買い目・読み・反省会 */
+.ai-bets { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 12px; }
+.ai-bets li { display: flex; align-items: center; gap: 3px; padding: 5px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ai-bets .ln { width: 22px; height: 22px; font-size: 13px; }
+.ai-bets i { font-style: normal; color: var(--tx-3); }
+.ai-bets b { margin-left: auto; font-family: var(--num); font-size: 14px; }
+.ai-bets li.is-hit { background: #fff6d6; }
+.ai-bets em { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: var(--red); border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
+.ai-whys { list-style: none; margin: 0 0 8px; padding: 0; }
+.ai-whys li { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ai-whys li > div { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ai-why { font-size: 13px; }
+.ai-why.is-up { color: var(--red); }
+.ai-why.is-down { color: var(--l4); }
+.ai-rev { margin: 12px 0 4px; padding: 10px 12px; border-radius: var(--r); background: var(--bg-2); border-left: 4px solid var(--tx-3); }
+.ai-rev--hit { background: var(--red-2); border-left-color: var(--red); }
+.ai-rev--near { background: var(--gold-2); border-left-color: var(--gold); }
+.ai-rev__h { font-weight: 900; margin: 2px 0 6px; }
+.ai-rev__h small { font-weight: 500; color: var(--tx-2); margin-left: 8px; font-family: var(--num); }
+.ai-rev ul { margin: 0; padding-left: 1.2em; font-size: 13px; line-height: 1.7; }
+.ai-rev__l { font-size: 12px; font-weight: 700; color: var(--navy); margin: 8px 0 2px; }
+.ai-rev__learn { color: var(--tx-2); }
+.sm-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.sm-kinds div { background: var(--bg-2); border-radius: var(--r); padding: 8px 10px; }
+.sm-kinds span { display: block; font-size: 11px; color: var(--tx-3); }
+.sm-kinds b { font-family: var(--num); font-size: 20px; }
+.sm-learn__d { font-size: 12px; color: var(--tx-2); line-height: 1.7; margin-bottom: 8px; }
+.sm-learn { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.sm-learn > div { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; }
+.sm-learn h3 { font-size: 13px; font-weight: 900; margin-bottom: 4px; color: var(--navy); }
+.sm-learn ul { list-style: none; margin: 0; padding: 0; }
+.sm-learn li { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.sm-learn li span { font-family: var(--num); font-weight: 600; text-align: right; }
+.sm-learn li small { grid-column: 1 / -1; font-size: 11px; color: var(--tx-3); }
+.sm-next { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.sm-next a { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; color: inherit; text-decoration: none; background: var(--bg); }
+.sm-next span { font-family: var(--num); color: var(--tx-3); font-size: 12px; }
+.sm-next b { color: var(--navy); }
+.sm-next small { font-size: 12px; color: var(--tx-2); }
+.sm-rev { margin: 0 10px 10px 62px; padding: 8px 10px; border-radius: var(--r); background: var(--bg-2); border-left: 4px solid var(--tx-3); font-size: 12px; }
+.sm-rev--hit { background: #fff; border-left-color: var(--red); }
+.sm-rev--near { border-left-color: var(--gold); }
+.sm-rev ul { margin: 4px 0 0; padding-left: 1.2em; line-height: 1.7; }
+.sm-rev p { font-weight: 700; color: var(--navy); margin-top: 6px; }
+.sm-rev__l { color: var(--tx-2); }
+@media (max-width: 600px) { .sm-kinds { grid-template-columns: repeat(2, 1fr); } .sm-learn { grid-template-columns: 1fr; } .sm-rev { margin-left: 10px; } }

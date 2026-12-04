@@ -167,6 +167,24 @@ def parse_raceresult(page):
     return {lane: text(c) for c, lane in rows}
 
 
+def parse_racedetail(page):
+    """結果ページ → 本番の進入コース・ST・決まり手（侍の反省会用）
+    スタート情報は上から1コース順に {艇番, ST}。STは 'F.01' のようにFが付くことがある"""
+    i = page.find('スタート情報')
+    crs, st = {}, {}
+    if i >= 0:
+        blk = page[i:page.find('</table>', i)]
+        for c, (lane, t) in enumerate(re.findall(r'table1_boatImage1Number is-type\d">(\d)</span>.*?table1_boatImage1TimeInner[^>]*>([^<&]*)', blk, re.S), 1):
+            crs[lane] = c
+            t = t.strip().split()[0] if t.strip() else ''
+            m = re.match(r'(F|L)?\s*(\.\d+|\d\.\d+)', t)
+            if m:
+                v = float(m.group(2))
+                st[lane] = -v if m.group(1) == 'F' else v
+    k = re.search(r'<th>決まり手</th>.*?<td class="is-fs16">([^<]*)</td>', page, re.S)
+    return {'crs': crs, 'st': st, 'kim': text(k.group(1)) if k else ''}
+
+
 # ---------------------------------------------------------------- 直前情報
 WIND_DIR = {i: d for i, d in enumerate(
     ['', '北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東',
@@ -320,10 +338,12 @@ def update_live(v, hd, now_min):
     # 得点率の計算用に、終わったレースの全着順（F・欠場なども）を結果ページから取る
     for race in v['races']:
         res = race['result']
-        if res and not res.get('canceled') and not res.get('full'):
-            full = parse_raceresult(get(f'raceresult?rno={race["no"]}&jcd={jcd:02d}&hd={hd}'))
+        if res and not res.get('canceled') and (not res.get('full') or 'kim' not in res):
+            page = get(f'raceresult?rno={race["no"]}&jcd={jcd:02d}&hd={hd}')
+            full = parse_raceresult(page)
             if len(full) >= 5:
                 res['full'] = full
+                res.update(parse_racedetail(page))
 
     # 展示は締切の20分前ごろに出るので、30分以内のレースだけ見に行く
     upcoming = [r for r in v['races'] if not r['result'] and r['deadline'] and r['deadline'] - now_min <= 30]

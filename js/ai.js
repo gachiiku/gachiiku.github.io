@@ -64,8 +64,54 @@
     return { text: lines.join(''), conf };
   }
 
-  function card(boats, courseOf, result) {
+  // ---------- 侍v2（scripts/samurai.py が計算した予想・買い目・反省会。data/samurai/日付.json） ----------
+  // 学習: 2023〜2026/6の約19万レース。検証（学習に使っていない2026/7〜12/3の2.4万レース）で
+  // 3連単の上位10点に入る割合 46.7%→52.3%。買い方の的中率（11/22〜12/1）30.6%→56.7%
+  const V2 = { n: 23775, top10: 52.3, top10Old: 46.7 };
+  function cardV2(x, boats, result) {
+    const nm = (i) => esc(x.nm ? x.nm[i] : boats[i].b.name);
+    const idx = [0, 1, 2, 3, 4, 5].sort((a, b) => x.p[b] - x.p[a]);
+    const h = idx[0], t2 = idx[1];
+    const conf = x.p[h] >= 0.6 ? ['堅い', 'is-kata'] : x.p[h] < 0.35 ? ['混戦', 'is-kon'] : ['本線', 'is-futsu'];
+    const say = [];
+    say.push(x.c[h] === 1 ? (x.p[h] >= 0.6 ? `${h + 1}号艇 ${nm(h)}の逃げ、まず揺るがぬでござる。` : `本命は${h + 1}号艇 ${nm(h)}の逃げでござる。`)
+      : `イン受難と見た。${x.c[h]}コースの${h + 1}号艇 ${nm(h)}を本命に推すでござる。`);
+    say.push(`相手筆頭は${t2 + 1}号艇 ${nm(t2)}。`);
+    const cover = x.bets.reduce((s, [k]) => s + ((x.tri.find((t) => t[0] === k) || [0, 0])[1]), 0);
+    say.push(`買い目は${x.bets.length}点、当たる見込みはおよそ${Math.round(cover * 100)}%でござる。`);
+    if (!x.ex) say.push('※まだ展示前ゆえ、展示のあとに見直すでござる。');
+    const mark = ['◎', '○', '▲', '△', '×', ''];
+    const bars = idx.map((i, r) => {
+      const P = x.P[i];
+      return `<li><span class="ai-mk">${mark[r]}</span><span class="ln ln-${i + 1}">${i + 1}</span>
+      <span class="ai-nm">${nm(i)}<small>${x.c[i]}コース・2連 ${Math.round((P[0] + P[1]) * 100)}%・3連 ${Math.round((P[0] + P[1] + P[2]) * 100)}%</small></span>
+      <span class="ai-bar"><i style="width:${(x.p[i] * 100).toFixed(1)}%"></i></span><b>${(x.p[i] * 100).toFixed(1)}%</b></li>`;
+    }).join('');
+    const why = idx.slice(0, 4).filter((i) => x.why[i] && x.why[i].length).map((i) => `<li><span class="ln ln-${i + 1}">${i + 1}</span><div>${x.why[i].map(([s, t]) => `<span class="ai-why ${s === '+' ? 'is-up' : 'is-down'}">${s === '+' ? '▲' : '▼'} ${esc(t)}</span>`).join('')}</div></li>`).join('');
+    const hitKey = result && result.order ? result.order.slice(0, 3).join('-') : null;
+    const bets = x.bets.map(([k, y]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('');
+    const rv = x.rev;
+    const rev = rv ? `<div class="ai-rev ai-rev--${rv.v}"><h5 class="rp-sub">侍の反省会</h5><p class="ai-rev__h">${esc(rv.head)}<small>${x.ret ? `払戻 ${x.ret.toLocaleString()}円 / 5,000円` : '-5,000円'}</small></p>
+      <ul>${rv.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+      ${rv.learn && rv.learn.length ? `<p class="ai-rev__l">次に活かす（答え合わせの補正）</p><ul class="ai-rev__learn">${rv.learn.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}</div>` : '';
+    return `<div class="card ai">
+      <h4 class="card__h">AI予想 <small>ガチイク侍がデータで斬る</small><span class="ai-conf ${conf[1]}">${conf[0]}</span></h4>
+      <div class="ai-head"><img class="ai-sam" src="img/samurai.svg?v=2" alt="ガチイク侍" width="96" height="96">
+        <div class="ai-say"><b>ガチイク侍</b><p>${say.join('')}</p></div></div>
+      <div class="ai-grid">
+        <div><h5 class="rp-sub">1着の確率</h5><ol class="ai-rank">${bars}</ol></div>
+        <div><h5 class="rp-sub">3連単 侍の買い目 <small>5,000円・${x.bets.length}点</small></h5><ol class="ai-bets">${bets}</ol></div>
+      </div>
+      ${why ? `<h5 class="rp-sub">侍の読み <small>▲上げた理由・▼下げた理由</small></h5><ul class="ai-whys">${why}</ul>` : ''}
+      ${rev}
+      <a class="ai-ledger" href="samurai.html?d=${esc(x.date || '')}">侍のこの日の収支・反省会を見る ›</a>
+      <p class="rp-def">場のコース別の傾向、選手のコース別成績・ST・決まり手の癖（1コースの負け方×攻める艇の勝ち方）、勝率・モーター・展示タイム、そしてレースが終わるたびの答え合わせ（モーターと選手が侍の見込みより何点上・下で走っているか）から、1着・2着・3着を別々に計算します。重みは2023〜2026年6月の約19万レースで学習。学習に使っていない${V2.n.toLocaleString()}レース（2026/7〜12/3）で、3連単の上位10点に入る割合 ${V2.top10}%（旧侍 ${V2.top10Old}%）。買い目は確率の合計が55%に届くまで（5〜24点）、5,000円を確率に比例して配ります。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
+    </div>`;
+  }
+
+  function card(boats, courseOf, result, led) {
     if (boats.length < 6) return '';
+    if (led) return cardV2(led, boats, result);
     const pr = predict(boats, courseOf);
     const tk = talk(pr);
     const CONF = { kata: ['堅い', 'is-kata'], futsu: ['本線', 'is-futsu'], kon: ['混戦', 'is-kon'] }[tk.conf];

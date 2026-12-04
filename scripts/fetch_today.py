@@ -167,6 +167,25 @@ def parse_raceresult(page):
     return {lane: text(c) for c, lane in rows}
 
 
+TRI = [(a, b, c) for a in range(1, 7) for b in range(1, 7) for c in range(1, 7) if len({a, b, c}) == 3]
+
+
+def parse_odds3t(page):
+    """3連単オッズのページ → 120通りのオッズ（TRI の順。欠場などは None）
+    表は 1着の艇ごとに6列、各列は 2着・3着の組を若い順に20行。HTMLは行ごとに6列が並ぶ"""
+    vals = re.findall(r'<td class="oddsPoint[^"]*">([^<]*)</td>', page)
+    if len(vals) != 120:
+        return None
+    out = [None] * 120
+    for i, t in enumerate(vals):
+        row, col = divmod(i, 6)
+        try:
+            out[col * 20 + row] = float(t.replace(',', ''))
+        except ValueError:
+            out[col * 20 + row] = None
+    return out
+
+
 def parse_racedetail(page):
     """結果ページ → 本番の進入コース・ST・決まり手（侍の反省会用）
     スタート情報は上から1コース順に {艇番, ST}。STは 'F.01' のようにFが付くことがある"""
@@ -264,6 +283,7 @@ def main():
                 fetch_racelists(v, hd)
         with ThreadPoolExecutor(WORKERS) as pool:
             list(pool.map(lambda v: update_live(v, hd, now_min), [v for v in venues if v['open']]))
+            list(pool.map(lambda v: update_odds(v, hd, now_min), [v for v in venues if v['open']]))
     else:
         print(f'[{hd}] 開催一覧を取得中...')
         held = parse_index(get(f'index?hd={hd}'))
@@ -357,6 +377,48 @@ def update_live(v, hd, now_min):
             v['weather'] = w  # 新しい水面気象で上書き
     done = sum(1 for r in v['races'] if r['result'])
     print(f'  {v["name"]}: 結果 {done}/{len(v["races"])}R' + (f' 直前 {upcoming[0]["no"]}R' if upcoming else ''), flush=True)
+
+
+ODDS_DIR = OUT.parent / 'odds'
+
+
+def update_odds(v, hd, now_min):
+    """3連単オッズを data/odds/日付/場.json に貯める（公式サイトは当日の分しか見られないため）
+      pre: 締切の8分前から締切までに取った最新のオッズ（侍のオッズ買いはこれで決める）。t はそのときの時刻（分）
+      fin: 締切時オッズ（レース後に1回だけ）"""
+    jcd = v['id']
+    p = ODDS_DIR / hd / f'{jcd}.json'
+    try:
+        rec = json.loads(p.read_text(encoding='utf-8'))
+    except Exception:
+        rec = {}
+    changed = False
+    pre = 0
+    for race in v['races']:
+        key = str(race['no'])
+        x = rec.setdefault(key, {})
+        res = race.get('result')
+        if res and res.get('canceled'):
+            continue
+        if res and 'fin' not in x:
+            o = parse_odds3t(get(f'odds3t?rno={race["no"]}&jcd={jcd:02d}&hd={hd}'))
+            if o:
+                x['fin'] = o
+                changed = True
+        elif not res and race.get('deadline') is not None and -3 <= race['deadline'] - now_min <= 8 and pre < 2:
+            o = parse_odds3t(get(f'odds3t?rno={race["no"]}&jcd={jcd:02d}&hd={hd}'))
+            pre += 1
+            if o:
+                if race['deadline'] - now_min >= 0:
+                    x['pre'] = o
+                    x['t'] = now_min
+                else:
+                    x.setdefault('fin', o)  # 締切後〜結果前は締切時オッズ
+                changed = True
+    rec = {k: x for k, x in rec.items() if x}
+    if changed:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(rec, separators=(',', ':')), encoding='utf-8')
 
 
 def save(data, main_file=True):

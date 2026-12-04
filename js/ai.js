@@ -102,6 +102,10 @@
         <div><h5 class="rp-sub">1着の確率</h5><ol class="ai-rank">${bars}</ol></div>
         <div><h5 class="rp-sub">3連単 侍の買い目 <small>5,000円・${x.bets.length}点</small></h5><ol class="ai-bets">${bets}</ol></div>
       </div>
+      ${x.ob && x.ob.src ? `<div class="ai-ob"><h5 class="rp-sub">オッズ勝負 <small>${x.ob.src === 'pre' ? '締切前のオッズで判断' : '締切時オッズで計算（参考）'}・期待値1.2以上だけ</small></h5>
+        ${x.ob.bets.length ? `<ol class="ai-bets">${x.ob.bets.map(([k, y, o, e]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<small>${o}倍・期待値${e}</small><b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('')}</ol>`
+          : '<p class="ai-ob__skip">見送り：侍の見立てとオッズを比べて、期待値1.2以上の組がありませんでした。</p>'}</div>`
+        : (!result ? '<p class="ai-ob__skip">オッズ勝負：締切の8分前ごろにオッズを見て、買うか見送るかを決めます。</p>' : '')}
       ${why ? `<h5 class="rp-sub">侍の読み <small>▲上げた理由・▼下げた理由</small></h5><ul class="ai-whys">${why}</ul>` : ''}
       ${rev}
       <a class="ai-ledger" href="samurai.html?d=${esc(x.date || '')}">侍のこの日の収支・反省会を見る ›</a>

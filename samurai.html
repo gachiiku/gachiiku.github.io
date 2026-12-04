@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261204b">
+  <link rel="stylesheet" href="css/style.css?v=20261204c">
 </head>
 <body>
   <header class="hdr">
@@ -47,7 +47,8 @@
     <h2 class="sm-h">日ごとの収支</h2>
     <div id="sm-days"></div>
     <p class="sm-note"><b>侍（v2）の予想</b>：場のコース別の傾向、選手のコース別成績・ST・決まり手の癖（1コースの負け方×攻める艇の勝ち方）、勝率・モーター・展示タイム、そしてレースが終わるたびの答え合わせ（モーターと選手が侍の見込みより何点上・下で走っているか）から、1着・2着・3着を別々に計算します。重みは2023〜2026年6月の約19万レースで学習。学習に使っていない2.4万レース（2026/7〜12/3）で、3連単の上位10点に入る割合 52.3%（旧侍 46.7%）。<br>
-      <b>買い方</b>：3連単の確率の高い順に、確率の合計が<b>55%に届くまで（5〜24点）</b>。5,000円を確率に比例して100円単位で配ります（各組最低100円）。欠場艇を含む組は返還、レース中止は買いません。予想は展示のあとのデータで計算します。同じ期間（11/22〜12/1）で比べると、的中率は旧侍 30.6% → 56.7%、回収率は 82.8% → 82.3% でした。11/22〜12/3 の記録は、侍v2 でその日の朝までのデータだけを使って計算し直したものです。<br>実際に舟券を買った記録ではなく、予想の成績を見るための計算です。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
+      <b>買い方</b>：3連単の確率の高い順に、確率の合計が<b>55%に届くまで（5〜24点）</b>。5,000円を確率に比例して100円単位で配ります（各組最低100円）。欠場艇を含む組は返還、レース中止は買いません。予想は展示のあとのデータで計算します。同じ期間（11/22〜12/1）で比べると、的中率は旧侍 30.6% → 56.7%、回収率は 82.8% → 82.3% でした。11/22〜12/3 の記録は、侍v2 でその日の朝までのデータだけを使って計算し直したものです。<br>
+      <b>オッズ勝負</b>（12/4から）：締切の8分前〜締切に取った3連単オッズを使います。侍の確率とオッズから読める確率を「侍4：オッズ6」で混ぜ（12/4の153レースで一番結果に近かった割合）、混ぜた確率×オッズ＝期待値が<b>1.2以上の組だけ</b>を最大10点、期待値の高さ（ケリー基準）に応じて5,000円を配ります。期待値1.2以上の組が無いレースは<b>見送り</b>。締切後はオッズが動くため、実際の配当とずれることがあります。公式サイトのオッズは当日分しか見られないため、検証はこれから日を追って貯めていきます。<br>実際に舟券を買った記録ではなく、予想の成績を見るための計算です。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
   </main>
 
   <footer class="ftr">
@@ -88,7 +89,20 @@
           <div><span>最高払戻</span><b>${yen(s.best)}</b></div>
         </div>
         ${today ? `<p class="sm-sum__rest">あと${s.all - s.n}レース。レースが終わるたびに足していきます（約3分おき）。</p>` : ''}
-      </div>`;
+      </div>
+      ${d.odds ? `<div class="sm-sum sm-sum--odds card">
+        <div class="sm-sum__main"><span>オッズ勝負<small>期待値の高い組だけ・見送りあり</small></span>
+          <b class="${cls(d.odds.diff)}">${sgn(d.odds.diff)}</b></div>
+        <div class="sm-sum__grid">
+          <div><span>勝負したレース</span><b>${d.odds.n}<small>R（見送り${d.odds.skip}）</small></b></div>
+          <div><span>投資</span><b>${yen(d.odds.bet)}</b></div>
+          <div><span>回収率</span><b class="${d.odds.roi >= 100 ? 'is-plus' : ''}">${d.odds.roi}%</b></div>
+          <div><span>的中</span><b>${d.odds.hit}<small>/${d.odds.n}R</small></b></div>
+          <div><span>払戻</span><b>${yen(d.odds.ret)}</b></div>
+          <div><span>最高払戻</span><b>${yen(d.odds.best)}</b></div>
+        </div>
+        ${d.odds.pre < d.odds.n + d.odds.skip ? `<p class="sm-sum__rest">※締切前のオッズが取れなかったレース（${d.odds.n + d.odds.skip - d.odds.pre}R）は、締切時オッズで計算した参考の数字です。</p>` : ''}
+      </div>` : ''}`;
       document.getElementById('sm-cnt').textContent = `${s.n}レース`;
       // 反省会のまとめ（v2 のみ）
       const L = d.learn || {};
@@ -129,6 +143,9 @@
           </summary>
           <div class="sm-bets">${x.bets.map(([k, y]) => `<span class="${k === x.res ? 'is-hit' : ''}">${chip(k)}<b>${y.toLocaleString()}円</b></span>`).join('')}</div>
           <p class="sm-race__m">3連単 ${x.res}：${x.pay.toLocaleString()}円（100円あたり）${x.refund ? `・返還 ${yen(x.refund)}` : ''}${x.ex ? '' : '・展示前のデータで計算'}</p>
+          ${x.ob && x.ob.src ? `<div class="sm-ob"><b>オッズ勝負</b>${x.ob.bets.length ? `<span class="${x.ob.ret ? 'is-plus' : 'is-minus'}">${x.ob.ret ? `的中 ${yen(x.ob.ret)}` : '-5,000円'}</span>
+            <div class="sm-bets">${x.ob.bets.map(([k, y, o, e]) => `<span class="${k === x.res ? 'is-hit' : ''}">${chip(k)}<b>${y.toLocaleString()}円</b><small>${o}倍・期待値${e}</small></span>`).join('')}</div>`
+            : '<span>見送り（期待値1.2以上の組なし）</span>'}<small>${x.ob.src === 'pre' ? '締切前のオッズで判断' : '締切時オッズで計算（参考）'}</small></div>` : ''}
           ${x.rev ? `<div class="sm-rev sm-rev--${x.rev.v}"><b>${x.rev.head}</b><ul>${x.rev.lines.map((t) => `<li>${t}</li>`).join('')}</ul>
             ${x.rev.learn && x.rev.learn.length ? `<p>次に活かす</p><ul class="sm-rev__l">${x.rev.learn.map((l) => `<li>${l.text}</li>`).join('')}</ul>` : ''}</div>` : ''}
         </details>`;
@@ -137,13 +154,18 @@
 
     function days() {
       let t = { bet: 0, ret: 0, n: 0, hit: 0 };
+      const u = { bet: 0, ret: 0, n: 0, hit: 0 };
       const rows = [...idx].reverse().map((s) => {
         t.bet += s.bet; t.ret += s.ret; t.n += s.n; t.hit += s.hit;
-        return `<tr data-d="${s.date}"><th>${md(s.date)}<small>（${wd(s.date)}）</small></th><td>${s.hit}<small>/${s.n}R</small></td><td>${s.roi}%</td><td class="${cls(s.diff)}">${sgn(s.diff)}</td></tr>`;
+        const o = s.odds;
+        if (o) { u.bet += o.bet; u.ret += o.ret; u.n += o.n; u.hit += o.hit; }
+        return `<tr data-d="${s.date}"><th>${md(s.date)}<small>（${wd(s.date)}）</small></th><td>${s.hit}<small>/${s.n}R</small></td><td>${s.roi}%</td><td class="${cls(s.diff)}">${sgn(s.diff)}</td>
+          <td class="sm-days__o">${o ? `${o.hit}<small>/${o.n}R</small>` : '—'}</td><td class="sm-days__o ${o ? cls(o.diff) : ''}">${o ? sgn(o.diff) : '—'}</td></tr>`;
       }).join('');
       document.getElementById('sm-days').innerHTML = `<div class="rc-scroll"><table class="sm-days">
-        <thead><tr><th>日付</th><th>的中</th><th>回収率</th><th>収支</th></tr></thead><tbody>${rows}</tbody>
-        <tfoot><tr><th>通算</th><td>${t.hit}<small>/${t.n}R</small></td><td>${t.bet ? (t.ret / t.bet * 100).toFixed(1) : 0}%</td><td class="${cls(t.ret - t.bet)}">${sgn(t.ret - t.bet)}</td></tr></tfoot></table></div>`;
+        <thead><tr><th rowspan="2">日付</th><th colspan="3">全レース5,000円</th><th colspan="2" class="sm-days__o">オッズ勝負</th></tr><tr><th>的中</th><th>回収率</th><th>収支</th><th class="sm-days__o">的中</th><th class="sm-days__o">収支</th></tr></thead><tbody>${rows}</tbody>
+        <tfoot><tr><th>通算</th><td>${t.hit}<small>/${t.n}R</small></td><td>${t.bet ? (t.ret / t.bet * 100).toFixed(1) : 0}%</td><td class="${cls(t.ret - t.bet)}">${sgn(t.ret - t.bet)}</td>
+          <td class="sm-days__o">${u.hit}<small>/${u.n}R</small></td><td class="sm-days__o ${cls(u.ret - u.bet)}">${sgn(u.ret - u.bet)}<small>${u.bet ? ` ${(u.ret / u.bet * 100).toFixed(1)}%` : ''}</small></td></tr></tfoot></table></div>`;
     }
 
     let idx = [];

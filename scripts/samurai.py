@@ -403,10 +403,96 @@ def fmt_pm(v):
     return '±0' if v is None or abs(v) < 0.005 else f'{v:+.2f}'
 
 
+# ---------------------------------------------------------------- オッズ勝負（期待値で買う・見送りあり）
+TRI = [(a, b, c) for a in range(1, 7) for b in range(1, 7) for c in range(1, 7) if len({a, b, c}) == 3]
+ODDS = {'alpha': 0.4, 'ev': 1.2, 'minp': 0.004, 'max': 10}
+# alpha: 侍の確率とオッズ（売れ方）の確率の混ぜ方（幾何平均）。12/4の153レースで、侍4:オッズ6 が一番結果に近かった（対数損失 侍だけ3.689・オッズだけ3.653・混ぜて3.634）
+# ev: 期待値（混ぜた確率 × オッズ）がこれ以上の組だけ買う。1.2 = 100円が平均120円で返ってくる見込み
+
+
+def load_odds(day):
+    out = {}
+    for p in (ROOT / 'data' / 'odds' / day).glob('*.json'):
+        try:
+            for r, x in json.loads(p.read_text(encoding='utf-8')).items():
+                out[(int(p.stem), int(r))] = x
+        except Exception:
+            pass
+    return out
+
+
+def odds_bets(tri, odds, alpha=None, ev=None, minp=None, mx=None):
+    """オッズ（TRI順の120個）と侍の3連単確率から、期待値の高い組を買う。無ければ見送り（[]）"""
+    alpha = ODDS['alpha'] if alpha is None else alpha
+    ev = ODDS['ev'] if ev is None else ev
+    minp = ODDS['minp'] if minp is None else minp
+    mx = ODDS['max'] if mx is None else mx
+    o = dict(zip(TRI, odds))
+    p = dict(tri)
+    inv = {k: 1 / v for k, v in o.items() if v}
+    s = sum(inv.values())
+    if not s:
+        return [], {}
+    q = {k: v / s for k, v in inv.items()}
+    mix = {k: (p.get(k, 1e-9) ** alpha) * (q[k] ** (1 - alpha)) for k in q}
+    t = sum(mix.values())
+    mix = {k: v / t for k, v in mix.items()}
+    cand = []
+    for k, pb in mix.items():
+        e = pb * o[k]
+        if e >= ev and pb >= minp:
+            kelly = (pb * o[k] - 1) / (o[k] - 1)
+            cand.append((k, pb, o[k], e, kelly))
+    cand.sort(key=lambda c: -c[4])
+    cand = cand[:mx]
+    if not cand:
+        return [], mix
+    units = BUDGET // UNIT
+    tot = sum(c[4] for c in cand)
+    raw = [c[4] / tot * units for c in cand]
+    u = [max(1, int(x)) for x in raw]
+    order = sorted(range(len(cand)), key=lambda i: -(raw[i] - int(raw[i])))
+    i = 0
+    while sum(u) < units:
+        u[order[i % len(order)]] += 1
+        i += 1
+    while sum(u) > units:
+        j = max(range(len(u)), key=lambda k: u[k])
+        u[j] -= 1
+    return [(c[0], n * UNIT, c[2], round(c[3], 2), round(c[1], 4)) for c, n in zip(cand, u)], mix
+
+
+def odds_part(tri, rec, res):
+    """1レースぶんのオッズ勝負。締切前のオッズ（pre）で決める。無い日は締切時オッズ（fin・参考）"""
+    src = 'pre' if rec and rec.get('pre') else 'fin' if rec and rec.get('fin') else None
+    if not src:
+        return {'src': None, 'bets': []}
+    bets, mix = odds_bets(tri, rec[src])
+    out = {'src': src, 't': rec.get('t') if src == 'pre' else None,
+           'bets': [['-'.join(map(str, k)), y, od, e, pb] for k, y, od, e, pb in bets]}
+    if res and res.get('order') and res.get('payout'):
+        r, ref = settle([(k, y) for k, y, *_ in out['bets']], res) if out['bets'] else (0, 0)
+        out.update({'ret': r, 'refund': ref})
+    return out
+
+
+def odds_sum(fin):
+    xs = [x['ob'] for x in fin if x.get('ob') and x['ob'].get('src') and 'ret' in x['ob']]
+    played = [o for o in xs if o['bets']]
+    bet = sum(BUDGET - o['refund'] for o in played)
+    ret = sum(o['ret'] for o in played)
+    return {'n': len(played), 'skip': len(xs) - len(played), 'hit': sum(1 for o in played if o['ret']),
+            'bet': bet, 'ret': ret, 'diff': ret - bet, 'roi': round(ret / bet * 100, 1) if bet else 0,
+            'best': max((o['ret'] for o in played), default=0), 'pre': sum(1 for o in xs if o['src'] == 'pre')}
+
+
 # ---------------------------------------------------------------- 1日分
-def day_ledger(data, ctx, model, base, prev=None):
+def day_ledger(data, ctx, model, base, prev=None, now_min=None):
     day = data['date']
-    done = {(x['j'], x['r']): x for x in (prev or {}).get('races', []) if x.get('res')}
+    odds = load_odds(day)
+    # 結果が出たレースと、締切を過ぎたレースは、その時点の予想・買い目で固定する（後から変えない）
+    done = {(x['j'], x['r']): x for x in (prev or {}).get('races', [])
+            if x.get('res') or (now_min is not None and x.get('dl') is not None and now_min >= x['dl'])}
     adj = {'m': defaultdict(_zero, {k: list(v) for k, v in ctx.adj['m'].items()}),
            'r': defaultdict(_zero, {k: list(v) for k, v in ctx.adj['r'].items()})}
     races = [(v, r) for v in data['venues'] if v.get('open') for r in v.get('races', []) if len(r['boats']) == 6]
@@ -417,27 +503,40 @@ def day_ledger(data, ctx, model, base, prev=None):
         key = (v['id'], r['no'])
         if res and res.get('canceled'):
             continue
-        if key in done:
+        if key in done and done[key].get('res'):
             x = done[key]
             boats = race_boats(ctx, v, r)
             if res and res.get('full'):
                 learn_from(adj, boats, x['eb'], res)
             out.append(x)
             continue
-        boats, X1, A, p, tri, eb = predict_race(ctx, model, base, v, r, adj)
-        bets = allocate(tri)
-        x = {'j': v['id'], 'v': v['name'], 'r': r['no'], 'dl': r.get('deadline'), 'name': r['name'],
-             'ex': all(b.get('exTime') for b in r['boats']),
-             'c': [b['c'] for b in boats],
-             'p': [round(a, 4) for a in p],
-             'P': [[round(a, 3) for a in v3] for v3 in SM.pos_probs([b['lane'] for b in boats], tri).values()],
-             'nm': [b['name'] for b in r['boats']],
-             'why': reasons(boats, X1, A, model, r['boats'], boats[0].get('_ven') or {}, adj),
-             'adj': [[describe_adj(adj, b)[0], describe_adj(adj, b)[1], describe_adj(adj, b)[2], describe_adj(adj, b)[3]] for b in boats],
-             'tri': [['-'.join(map(str, k)), round(q, 4)] for k, q in tri[:12]],
-             'bets': [['-'.join(map(str, k)), y] for k, y in bets],
-             'eb': [round(eb[b['lane']], 2) for b in boats]}
+        if key in done:
+            # 締切を過ぎたレース: 締切前に決めた予想・買い目のまま、結果を待つ
+            x = done[key]
+            boats = race_boats(ctx, v, r)
+            bets = [(k, y) for k, y in x['bets']]
+        else:
+            boats, X1, A, p, tri, eb = predict_race(ctx, model, base, v, r, adj)
+            bets = allocate(tri)
+            x = {'j': v['id'], 'v': v['name'], 'r': r['no'], 'dl': r.get('deadline'), 'name': r['name'],
+                 'ex': all(b.get('exTime') for b in r['boats']), 'at': now_min,
+                 'c': [b['c'] for b in boats],
+                 'p': [round(a, 4) for a in p],
+                 'P': [[round(a, 3) for a in v3] for v3 in SM.pos_probs([b['lane'] for b in boats], tri).values()],
+                 'nm': [b['name'] for b in r['boats']],
+                 'why': reasons(boats, X1, A, model, r['boats'], boats[0].get('_ven') or {}, adj),
+                 'adj': [[describe_adj(adj, b)[0], describe_adj(adj, b)[1], describe_adj(adj, b)[2], describe_adj(adj, b)[3]] for b in boats],
+                 'tri': [['-'.join(map(str, k)), round(q, 4)] for k, q in tri[:12]],
+                 'bets': [['-'.join(map(str, k)), y] for k, y in bets],
+                 'eb': [round(eb[b['lane']], 2) for b in boats],
+                 'ob': odds_part(tri, odds.get(key), None)}
         if res and res.get('order') and res.get('payout'):
+            ob = x.get('ob') or {}
+            if ob.get('src') and 'ret' not in ob:
+                if ob['bets']:
+                    ob['ret'], ob['refund'] = settle([(k, y) for k, y, *_ in ob['bets']], res)
+                else:
+                    ob['ret'], ob['refund'] = 0, 0
             ret, refund = settle(bets, res)
             x.update({'res': '-'.join(map(str, res['order'][:3])), 'pay': res['payout'], 'ret': ret, 'refund': refund})
             before = {'m': {k: list(v) for k, v in adj['m'].items()}, 'r': {k: list(v) for k, v in adj['r'].items()}}
@@ -460,6 +559,7 @@ def day_ledger(data, ctx, model, base, prev=None):
         'sum': {'n': len(fin), 'all': len(out), 'hit': sum(1 for x in fin if x['ret']), 'hon': hon,
                 'bet': bet, 'ret': ret, 'diff': ret - bet, 'roi': round(ret / bet * 100, 1) if bet else 0,
                 'best': max((x['ret'] for x in fin), default=0)},
+        'odds': odds_sum(fin), 'oddsRule': ODDS,
         'learn': day_learn(fin, adj, ctx),
     }
 
@@ -528,7 +628,7 @@ def write(s):
     for p in sorted(OUT.glob('2*.json')):
         try:
             d = json.loads(p.read_text(encoding='utf-8'))
-            idx.append({'date': d['date'], 'ver': d.get('ver', 1), **d['sum']})
+            idx.append({'date': d['date'], 'ver': d.get('ver', 1), **d['sum'], 'odds': d.get('odds')})
         except Exception:
             pass
     (OUT / 'index.json').write_text(json.dumps(idx, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
@@ -545,10 +645,14 @@ def run_today():
         prev = json.loads(p.read_text(encoding='utf-8'))
         if prev.get('ver') != 2:
             prev = None
-    s = day_ledger(data, ctx, model, base, prev)
+    from datetime import datetime
+    now = datetime.now()
+    now_min = now.hour * 60 + now.minute if now.strftime('%Y%m%d') == day else None
+    s = day_ledger(data, ctx, model, base, prev, now_min)
     write(s)
-    x = s['sum']
-    print(f'侍 {day}: {x["n"]}/{x["all"]}R 的中{x["hit"]} 収支{x["diff"]:+,}円 回収率{x["roi"]}%')
+    x, o = s['sum'], s['odds']
+    print(f'侍 {day}: {x["n"]}/{x["all"]}R 的中{x["hit"]} 収支{x["diff"]:+,}円 回収率{x["roi"]}%'
+          f' ／ オッズ勝負 {o["n"]}R（見送り{o["skip"]}）的中{o["hit"]} 収支{o["diff"]:+,}円 回収率{o["roi"]}%')
 
 
 def back(a, b, bt=False):

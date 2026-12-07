@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12305f">
+  <title>AI予想「ガチイク侍」の仕組みと、レース後の反省会｜GACHIIKU</title>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4046510253561094" crossorigin="anonymous"></script>
+  <meta name="description" content="ガチイク侍は、出走表のデータから各艇の1着・2着・3着の確率を出すGACHIIKUのAI予想です。予想して終わりではなく、レース後に答え合わせをして次の予想に活かします。その仕組みを公開します。">
+  <link rel="canonical" href="https://gachiikuboat.com/guide/samurai.html">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AI予想「ガチイク侍」の仕組みと、レース後の反省会">
+  <meta property="og:description" content="ガチイク侍は、出走表のデータから各艇の1着・2着・3着の確率を出すGACHIIKUのAI予想です。予想して終わりではなく、レース後に答え合わせをして次の予想に活かします。その仕組みを公開します。">
+  <meta property="og:image" content="https://gachiikuboat.com/ogp.png">
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css?v=20261207b">
+</head>
+<body>
+  <header class="hdr"><div class="hdr__inner">
+    <a class="logo" href="../index.html" aria-label="GACHIIKU トップ"><span class="logo__mark">G</span><span class="logo__txt">GACHIIKU<small>ボートレース データ</small></span></a>
+    <nav class="nav" aria-label="メイン"><a href="../index.html#venues">出走表</a><a href="../v/index.html">場の傾向</a><a href="index.html" class="is-active">読み物</a><a href="../players.html">選手</a></nav>
+  </div></header>
+  <main class="doc gd">
+    <nav class="sp-crumb" aria-label="パンくず"><a href="../index.html">トップ</a> › <a href="index.html">読み物</a></nav>
+    <h1>AI予想「ガチイク侍」の仕組みと、レース後の反省会</h1>
+    <p class="gd-lead">ガチイク侍は、出走表のデータから各艇の1着・2着・3着の確率を出すGACHIIKUのAI予想です。予想して終わりではなく、レース後に答え合わせをして次の予想に活かします。その仕組みを公開します。</p>
+    <h2>何を見ているか</h2><p>侍が使う材料は、場のコース別の傾向、選手のコース別成績と平均ST、決まり手の癖（1コースの負け方と、攻める艇の勝ち方のかみ合わせ）、勝率と当地勝率、モーター、展示タイム、そして答え合わせの補正です。これらにどれくらいの重みをかけるかは、2023年から2026年6月までの約19万レースの結果から学習しました。</p><p>1着だけでなく、2着・3着もそれぞれ別の計算で出しているのが特徴です。たとえば「1号艇が逃げたときに2着に来やすいのは何コースか」は、1着とは別の傾向があるためです。</p><h2>どれくらい当たるのか</h2><p>学習に使っていない2026年7月〜12月の約2.4万レースで確かめたところ、3連単の確率が高い順に10点を選んだときに的中が含まれる割合は52.3%でした（以前の侍は46.7%）。ただし、配当の安い本命サイドが多くなるため、全レースを機械的に買うと回収率は100%を下回ります。GACHIIKUではこの事実も隠さず、「侍の収支」ページで毎日の成績をそのまま公開しています。</p><h2>反省会：答え合わせで学ぶ</h2><p>レースが終わると、侍は「どの艇がどの決まり手で勝ったか」「1コースのSTは遅れなかったか」「選手の癖どおりだったか」を振り返ります。さらに、各艇が侍の見込みより何点上（または下）の着順で走ったかを、モーターごと・選手ごとに貯めていきます。</p><p>たとえば、あるモーターが何レースも続けて見込みより上の着順で走っていれば、「このモーターは数字以上に出ている」と判断して、次のレースの予想に上乗せします。この補正は、モーター2連率よりも予想の精度を上げることが検証でわかっています。</p><h2>オッズ勝負</h2><p>侍の確率と、オッズ（売れ方）から読める確率を混ぜて「期待値」を計算し、期待値が1.2以上の組だけを買う「オッズ勝負」も記録しています。期待値の高い組が無いレースは見送ります。公式のオッズは当日分しか見られないため、2026年12月から毎日データを貯めて検証を続けています。</p><h2>大切なこと</h2><p>AI予想は確率を示すもので、当たりを約束するものではありません。舟券の購入は20歳になってから、無理のない範囲で、ご自身の判断で楽しんでください。</p>
+    <p class="gd-note">GACHIIKU編集部（データ分析・文）。数字はGACHIIKUが公式の競走成績から独自に集計したものです。舟券の購入は20歳になってから。</p>
+    <section class="gd-more"><h2>ほかの読み物</h2><ul><li><a href="data.html">出走表データの見方：勝率・コース・モーター・展示・STをどう読むか</a></li><li><a href="kimarite.html">決まり手と「負け筋」で読むレース展開</a></li><li><a href="shinnyu.html">進入・前づけ・3カド（3角）の見方</a></li><li><a href="money.html">舟券の期待値とオッズ：長く楽しむための考え方</a></li></ul></section>
+  </main>
+  <footer class="ftr"><div class="ftr__inner">
+    <div class="logo"><span class="logo__mark">G</span><span class="logo__txt">GACHIIKU<small>ボートレース データ</small></span></div>
+    <nav class="ftr__nav"><a href="../index.html">出走表</a><a href="../v/index.html">場の傾向</a><a href="index.html">読み物</a><a href="../samurai.html">侍の収支</a><a href="../players.html">選手</a><a href="../terms.html#terms">利用規約</a><a href="../terms.html#privacy">プライバシーポリシー</a><a href="../terms.html#contact">お問い合わせ</a></nav>
+    <p class="ftr__note">※ GACHIIKUは非公式のファンサイトです。舟券の購入は20歳になってから。</p>
+  </div></footer>
+</body>
+</html>

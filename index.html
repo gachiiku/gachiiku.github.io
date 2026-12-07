@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261204c">
+  <link rel="stylesheet" href="css/style.css?v=20261207b">
 </head>
 <body>
   <!-- ===== Header ===== -->
@@ -136,7 +136,15 @@
       <p>GACHIIKUは、競艇（ボートレース）全24場の出走表・展示・レース結果を約3分おきに更新するデータサイトです。
         出走表では、各選手のコース別成績や勝ち筋・負け筋（逃げ・差し・まくりで何コースに負けているか）、モーターの機歴（使用開始からの成績・乗った選手・貢献度）、今節成績をまとめて比較できます。
         約1,600人のボートレーサーの勝率・2連対率・平均ST・決まり手・期別成績・優出履歴も選手ごとに掲載しています。</p>
+      <h3>GACHIIKUだけの分析</h3>
+      <p>公式の出走表をそのまま並べるのではなく、2022年からの全レースの競走成績をGACHIIKUが独自に集計し直しています。
+        たとえば「この1号艇はインで差されやすいのか、捲られやすいのか」という<b>負け筋</b>と、「外の艇がその負け方で勝つのが得意か」という<b>決まり手のかみ合わせ</b>、
+        モーターの<b>伸び足・出足・行き足の5段階評価</b>、スタート展示の映像から判定する<b>3カド（3角）</b>、節間の<b>予選得点率と準優のボーダー</b>は、GACHIIKUが独自に作っている情報です。</p>
+      <p>AI予想「ガチイク侍」は約19万レースで学習したモデルで、1着・2着・3着の確率を出し、レース後には<b>反省会</b>で外れた理由を振り返って、モーターや選手の補正を次の予想に活かします。
+        その成績は毎日「侍の収支」で、良い日も悪い日もそのまま公開しています。</p>
       <ul>
+        <li><a href="v/index.html">全国24場の傾向（イン逃げ率ランキング・コース別成績）</a></li>
+        <li><a href="guide/index.html">読み物：データの見方・決まり手と負け筋・進入と3カド・AI予想の仕組み・期待値の考え方</a></li>
         <li><a href="players.html">選手データ・成績一覧</a></li>
         <li><a href="#venues">今日の出走表</a></li>
         <li><a href="#ranking">場傾向（イン逃げ率・万舟率）</a></li>
@@ -150,7 +158,7 @@
     <div class="ftr__inner">
       <div class="logo"><span class="logo__mark">G</span><span class="logo__txt">GACHIIKU<small>ボートレース データ</small></span></div>
       <nav class="ftr__nav">
-        <a href="#venues">出走表</a><a href="#ranking">場傾向</a><a href="#finder">レース検索</a><a href="samurai.html">侍の収支</a><a href="players.html">選手</a>
+        <a href="#venues">出走表</a><a href="#ranking">場傾向</a><a href="#finder">レース検索</a><a href="samurai.html">侍の収支</a><a href="v/index.html">場の傾向</a><a href="guide/index.html">読み物</a><a href="players.html">選手</a>
         <a href="terms.html#terms">利用規約</a><a href="terms.html#privacy">プライバシーポリシー</a><a href="terms.html#contact">お問い合わせ</a>
       </nav>
       <p class="ftr__note">※ GACHIIKUは非公式のファンサイトです（<a href="terms.html#about">本サイトについて</a>）。出走表・結果データの出典：BOAT RACE オフィシャルウェブサイト。舟券の購入は20歳になってから。</p>

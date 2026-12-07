@@ -12,6 +12,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import racer_text as RT  # noqa: E402
+import build_venues as BV  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 RAC = ROOT / 'data' / 'racers'
 BASE = 'https://gachiikuboat.com/'
@@ -42,7 +46,7 @@ def ym(d):
     return f'{d[2:4]}/{int(d[4:6])}' if d else ''
 
 
-def page(r, s, same_branch, css_v):
+def page(r, s, same_branch, css_v, base=None):
     no, name = r['no'], r['name']
     plain = name.replace(' ', '')
     title = f'{plain}（{no}）の成績・コース別データ・負け筋｜GACHIIKU'
@@ -81,6 +85,10 @@ def page(r, s, same_branch, css_v):
                   f'{"優勝" if f[7] == 1 else (str(f[7]) + "着" if isinstance(f[7], int) else e(str(f[7])))}</li>'
                   for f in finals[:8])
     peers = ''.join(f'<a href="{p["no"]}.html">{e(p["name"])}</a>' for p in same_branch)
+    # GACHIIKUの分析（独自の解説文）。データが少ない選手は検索に出さず、広告も載せない
+    sections = RT.analyze(plain, r, s, base) if base else []
+    thin = not sections
+    analysis = RT.html(sections, e)
 
     ld = {'@context': 'https://schema.org', '@type': 'Person', 'name': plain, 'alternateName': kana(r['kana']),
           'jobTitle': 'ボートレーサー', 'identifier': str(no), 'url': url,
@@ -97,7 +105,7 @@ def page(r, s, same_branch, css_v):
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#12305f">
   <title>{e(title)}</title>
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4046510253561094" crossorigin="anonymous"></script>
+  {'<meta name="robots" content="noindex">' if thin else '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4046510253561094" crossorigin="anonymous"></script>'}
   <meta name="description" content="{e(desc)}">
   <link rel="canonical" href="{url}">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
@@ -133,6 +141,8 @@ def page(r, s, same_branch, css_v):
     <p class="rp-note">{ym(r["from"])}〜{ym(r["to"])}の期別成績（出走{r["starts"]}回）</p>
     <a class="sp-cta" href="../players.html#r/{no}">負け筋・全出走・映像をくわしく見る →</a>
 
+    {f'<section class="card sp-sec sp-ana"><h2 class="card__h">GACHIIKUの分析：{e(plain)}はどんな選手？</h2>{analysis}<p class="sp-ana__note">全選手の直近1年の平均と比べて、GACHIIKUが公式の競走成績から集計・分析した内容です。</p></section>' if analysis else ''}
+
     <section class="card sp-sec"><h2 class="card__h">{e(plain)}のコース別成績</h2>
       <div class="rp-tbl-wrap"><table class="rp-tbl sp-tbl"><thead><tr><th>コース</th><th>出走</th><th>1着率</th><th>2連対率</th><th>3連対率</th><th>平均ST</th></tr></thead>
       <tbody>{''.join(rows)}</tbody></table></div></section>
@@ -167,6 +177,8 @@ def main():
     for r in sorted(rows, key=lambda x: -(x['ability'] or 0)):
         by_branch.setdefault(r['branch'], []).append(r)
     css_v = datetime.now().strftime('%Y%m%d%H')
+    base = RT.baseline(json.loads(p.read_text(encoding='utf-8')) for p in (RAC / 's').glob('*.json'))
+    thin = set()
     (out / 'r').mkdir(parents=True, exist_ok=True)
     n = 0
     for row in rows:
@@ -178,17 +190,24 @@ def main():
         sp = RAC / 's' / f'{no}.json'
         s = json.loads(sp.read_text(encoding='utf-8')) if sp.exists() else None
         peers = [p for p in by_branch.get(r['branch'], []) if p['no'] != no][:12]
-        (out / 'r' / f'{no}.html').write_text(page(r, s, peers, css_v), encoding='utf-8')
+        html_ = page(r, s, peers, css_v, base)
+        if 'noindex' in html_[:3000]:
+            thin.add(no)
+        (out / 'r' / f'{no}.html').write_text(html_, encoding='utf-8')
         n += 1
 
     today = datetime.now().strftime('%Y-%m-%d')
     urls = [(BASE, 'hourly', '1.0'), (BASE + 'players.html', 'daily', '0.8'), (BASE + 'race.html', 'hourly', '0.5'),
             (BASE + 'samurai.html', 'hourly', '0.6'), (BASE + 'terms.html', 'monthly', '0.2')]
-    urls += [(f'{BASE}r/{r["no"]}.html', 'daily', '0.6') for r in rows]
+    urls += [(f'{BASE}r/{r["no"]}.html', 'daily', '0.6') for r in rows if r['no'] not in thin]
+    # 24場の分析ページ・読み物
+    vurls = BV.build(out, {r['no']: r['name'] for r in rows}, css_v)
+    urls += [(u, 'daily', '0.7') for u in vurls]
+    urls += [(f'{BASE}guide/{p.name}', 'monthly', '0.7') for p in sorted((ROOT / 'guide').glob('*.html'))]
     body = ''.join(f'  <url><loc>{u}</loc><lastmod>{today}</lastmod><changefreq>{c}</changefreq><priority>{p}</priority></url>\n'
                    for u, c, p in urls)
     (out / 'sitemap.xml').write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{body}</urlset>\n', encoding='utf-8')
-    print(f'選手ページ: {n}件、サイトマップ: {len(urls)}件')
+    print(f'選手ページ: {n}件（分析なし・noindex {len(thin)}件）、サイトマップ: {len(urls)}件')
 
 
 if __name__ == '__main__':

@@ -184,7 +184,8 @@ def predict_with(X1, X2, X3, A, C, lanes, model):
 
 
 # ---------------------------------------------------------------- 買い方
-def allocate(tri, cover=None, mx=None, mn=None):
+def pool(tri, cover=None, mx=None, mn=None):
+    """買う候補: 確率の高い順に、合計が cover に届くまで（mn〜mx点）"""
     cover = BET['cover'] if cover is None else cover
     mx = BET['max'] if mx is None else mx
     mn = BET['min'] if mn is None else mn
@@ -194,6 +195,12 @@ def allocate(tri, cover=None, mx=None, mn=None):
             break
         pick.append((k, p))
         s += p
+    return pick
+
+
+def allocate(tri, cover=None, mx=None, mn=None):
+    """オッズが無いときの配分（確率に比例）。オッズがあれば main_bets でガミらない配分にする"""
+    pick = pool(tri, cover, mx, mn)
     units = BUDGET // UNIT
     tot = sum(p for _, p in pick)
     raw = [p / tot * units for _, p in pick]
@@ -207,6 +214,53 @@ def allocate(tri, cover=None, mx=None, mn=None):
         j = max(range(len(u)), key=lambda k: u[k])
         u[j] -= 1
     return [(k, n * UNIT) for (k, _), n in zip(pick, u)]
+
+
+GAMI = 1.1   # ガミらない余裕: 締切前のオッズで「当たれば5,000円×1.1以上戻る」ように配る（締切にかけて人気の組はオッズが下がるため）
+
+
+def no_gami(cand, odds, mx=None):
+    """ガミらない配分。cand = [(組, 重み)] を優先順に。odds = {組: オッズ}
+    どの組が当たっても払戻が予算（5,000円）を下回らないよう、各組に「予算×GAMI÷オッズ」以上を置く。
+    入りきらない組（オッズが低すぎる・点数が多すぎる）は買わない。余った分は重みに比例して足す"""
+    mx = BET['max'] if mx is None else mx
+    units = BUDGET // UNIT
+    pick, need = [], []
+    for k, w in cand:
+        o = odds.get(k)
+        if not o or len(pick) >= mx:
+            continue
+        n = -(-BUDGET * GAMI // (o * UNIT))   # 必要な100円単位の口数（切り上げ）
+        n = max(1, int(n))
+        if sum(need) + n > units:
+            continue
+        pick.append((k, w))
+        need.append(n)
+    if not pick:
+        return []
+    rest = units - sum(need)
+    tot = sum(w for _, w in pick) or 1
+    raw = [w / tot * rest for _, w in pick]
+    add = [int(x) for x in raw]
+    order = sorted(range(len(pick)), key=lambda i: -(raw[i] - add[i]))
+    for i in range(rest - sum(add)):
+        add[order[i % len(order)]] += 1
+    return [(k, (n + a) * UNIT) for (k, _), n, a in zip(pick, need, add)]
+
+
+def main_bets(tri, rec):
+    """侍の買い目。締切前のオッズがあればガミらない配分（[組, 円, オッズ]）、無ければ確率比例の仮の配分"""
+    o = odds_of(rec)
+    if not o:
+        return [(k, y, None) for k, y in allocate(tri)], False
+    return [(k, y, o[k]) for k, y in no_gami(pool(tri), o)], True
+
+
+def odds_of(rec):
+    """締切前のオッズ（無ければ None）。{組: オッズ}"""
+    if not rec or not rec.get('pre'):
+        return None
+    return {k: v for k, v in zip(TRI, rec['pre']) if v}
 
 
 def settle(bets, res):
@@ -447,19 +501,9 @@ def odds_bets(tri, odds, alpha=None, ev=None, minp=None, mx=None):
     cand = cand[:mx]
     if not cand:
         return [], mix
-    units = BUDGET // UNIT
-    tot = sum(c[4] for c in cand)
-    raw = [c[4] / tot * units for c in cand]
-    u = [max(1, int(x)) for x in raw]
-    order = sorted(range(len(cand)), key=lambda i: -(raw[i] - int(raw[i])))
-    i = 0
-    while sum(u) < units:
-        u[order[i % len(order)]] += 1
-        i += 1
-    while sum(u) > units:
-        j = max(range(len(u)), key=lambda k: u[k])
-        u[j] -= 1
-    return [(c[0], n * UNIT, c[2], round(c[3], 2), round(c[1], 4)) for c, n in zip(cand, u)], mix
+    info = {c[0]: c for c in cand}
+    bets = no_gami([(c[0], c[4]) for c in cand], o)
+    return [(k, y, info[k][2], round(info[k][3], 2), round(info[k][1], 4)) for k, y in bets], mix
 
 
 def odds_part(tri, rec, res):
@@ -479,7 +523,7 @@ def odds_part(tri, rec, res):
 def odds_sum(fin):
     xs = [x['ob'] for x in fin if x.get('ob') and x['ob'].get('src') and 'ret' in x['ob']]
     played = [o for o in xs if o['bets']]
-    bet = sum(BUDGET - o['refund'] for o in played)
+    bet = sum(sum(b[1] for b in o['bets']) - o['refund'] for o in played)
     ret = sum(o['ret'] for o in played)
     return {'n': len(played), 'skip': len(xs) - len(played), 'hit': sum(1 for o in played if o['ret']),
             'bet': bet, 'ret': ret, 'diff': ret - bet, 'roi': round(ret / bet * 100, 1) if bet else 0,
@@ -514,10 +558,11 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
             # 締切を過ぎたレース: 締切前に決めた予想・買い目のまま、結果を待つ
             x = done[key]
             boats = race_boats(ctx, v, r)
-            bets = [(k, y) for k, y in x['bets']]
+            bets = [(k, y) for k, y, *_ in x['bets']]
         else:
             boats, X1, A, p, tri, eb = predict_race(ctx, model, base, v, r, adj)
-            bets = allocate(tri)
+            mb, gm = main_bets(tri, odds.get(key))
+            bets = [(k, y) for k, y, _ in mb]
             x = {'j': v['id'], 'v': v['name'], 'r': r['no'], 'dl': r.get('deadline'), 'name': r['name'],
                  'ex': all(b.get('exTime') for b in r['boats']), 'at': now_min,
                  'c': [b['c'] for b in boats],
@@ -527,7 +572,8 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
                  'why': reasons(boats, X1, A, model, r['boats'], boats[0].get('_ven') or {}, adj),
                  'adj': [[describe_adj(adj, b)[0], describe_adj(adj, b)[1], describe_adj(adj, b)[2], describe_adj(adj, b)[3]] for b in boats],
                  'tri': [['-'.join(map(str, k)), round(q, 4)] for k, q in tri[:12]],
-                 'bets': [['-'.join(map(str, k)), y] for k, y in bets],
+                 'bets': [['-'.join(map(str, k)), y] + ([o] if o else []) for k, y, o in mb],
+                 'gm': gm, 'oat': (odds.get(key) or {}).get('t') if gm else None,
                  'eb': [round(eb[b['lane']], 2) for b in boats],
                  'ob': odds_part(tri, odds.get(key), None)}
         if res and res.get('order') and res.get('payout'):
@@ -550,15 +596,17 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
             x['rev'] = review(x, boats, res, before, adj, None)
         out.append(x)
     fin = [x for x in out if x.get('res')]
-    bet = sum(BUDGET - x['refund'] for x in fin)
+    bet = sum(sum(b[1] for b in x['bets']) - x['refund'] for x in fin)
     ret = sum(x['ret'] for x in fin)
     hon = sum(1 for x in fin if x['res'].split('-')[0] == str(x['p'].index(max(x['p'])) + 1))
     return {
-        'date': day, 'budget': BUDGET, 'rule': BET, 'ver': 2,
+        'date': day, 'budget': BUDGET, 'rule': BET, 'gami': GAMI, 'ver': 2,
         'races': out,
         'sum': {'n': len(fin), 'all': len(out), 'hit': sum(1 for x in fin if x['ret']), 'hon': hon,
                 'bet': bet, 'ret': ret, 'diff': ret - bet, 'roi': round(ret / bet * 100, 1) if bet else 0,
-                'best': max((x['ret'] for x in fin), default=0)},
+                'best': max((x['ret'] for x in fin), default=0),
+                'gami': sum(1 for x in fin if 0 < x['ret'] < sum(b[1] for b in x['bets']) - x['refund']),
+                'skip': sum(1 for x in fin if not x['bets'])},
         'odds': odds_sum(fin), 'oddsRule': ODDS,
         'learn': day_learn(fin, adj, ctx),
     }

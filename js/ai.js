@@ -89,7 +89,7 @@
     }).join('');
     const why = idx.slice(0, 4).filter((i) => x.why[i] && x.why[i].length).map((i) => `<li><span class="ln ln-${i + 1}">${i + 1}</span><div>${x.why[i].map(([s, t]) => `<span class="ai-why ${s === '+' ? 'is-up' : 'is-down'}">${s === '+' ? '▲' : '▼'} ${esc(t)}</span>`).join('')}</div></li>`).join('');
     const hitKey = result && result.order ? result.order.slice(0, 3).join('-') : null;
-    const bets = x.bets.map(([k, y]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('');
+    const bets = x.bets.map(([k, y, o]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}${o ? `<small>${o}倍→${(Math.floor(y / 100) * o * 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}円</small>` : ''}<b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('');
     const rv = x.rev;
     const rev = rv ? `<div class="ai-rev ai-rev--${rv.v}"><h5 class="rp-sub">侍の反省会</h5><p class="ai-rev__h">${esc(rv.head)}<small>${x.ret ? `払戻 ${x.ret.toLocaleString()}円 / 5,000円` : '-5,000円'}</small></p>
       <ul>${rv.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
@@ -100,7 +100,10 @@
         <div class="ai-say"><b>ガチイク侍</b><p>${say.join('')}</p></div></div>
       <div class="ai-grid">
         <div><h5 class="rp-sub">1着の確率</h5><ol class="ai-rank">${bars}</ol></div>
-        <div><h5 class="rp-sub">3連単 侍の買い目 <small>5,000円・${x.bets.length}点</small></h5><ol class="ai-bets">${bets}</ol></div>
+        <div><h5 class="rp-sub">3連単 侍の買い目 <small>5,000円・${x.bets.length}点${x.gm ? '・ガミなし' : ''}</small></h5>
+          ${x.bets.length ? `<ol class="ai-bets">${bets}</ol>` : '<p class="ai-ob__skip">見送り：どの組もオッズが低く、当たっても5,000円を下回るため買いません。</p>'}
+          ${x.gm ? `<p class="ai-ob__skip">締切前のオッズで、どれが当たっても5,000円以上戻るように配分しています（締切までにオッズが下がると届かないことがあります）。</p>`
+            : (!result ? '<p class="ai-ob__skip">仮の配分です。締切の8分前ごろにオッズを見て、ガミらない（当たっても損しない）配分に組み直します。</p>' : '')}</div>
       </div>
       ${x.ob && x.ob.src ? `<div class="ai-ob"><h5 class="rp-sub">オッズ勝負 <small>${x.ob.src === 'pre' ? '締切前のオッズで判断' : '締切時オッズで計算（参考）'}・期待値1.2以上だけ</small></h5>
         ${x.ob.bets.length ? `<ol class="ai-bets">${x.ob.bets.map(([k, y, o, e]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<small>${o}倍・期待値${e}</small><b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('')}</ol>`

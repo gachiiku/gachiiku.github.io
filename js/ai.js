@@ -139,7 +139,7 @@
         <div><h5 class="rp-sub">1着の確率</h5><ol class="ai-rank">${bars}</ol></div>
         <div><h5 class="rp-sub">3連単 おすすめ5点 <small>5点で${(sum5 * 100).toFixed(0)}%</small></h5><ol class="ai-tri">${tri}</ol>${res}</div>
       </div>
-      <a class="ai-ledger" href="samurai.html">侍が全レース5,000円ずつ買ったら？ 今日の収支を見る ›</a>
+      <a class="ai-ledger" href="samurai.html">侍が1レース5,000円ずつ買ったら？ 今日の収支を見る ›</a>
       <p class="rp-def">コース別1着率（直近1年）・全国勝率・モーター2連率・展示タイム・平均STから計算した確率です${pr.hasEx ? '' : '（展示前なので展示タイムは入っていません）'}。過去${BT.n}レース（${BT.from}〜${BT.to}）で試した成績：本命の1着 ${BT.win}%（1号艇がいつも1着とした場合 ${BT.base}%）、3連単5点の的中 ${BT.tri5}%。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
     </div>`;
   }

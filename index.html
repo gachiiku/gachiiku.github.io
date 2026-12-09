@@ -70,7 +70,7 @@
     <!-- ===== ガチイク侍の収支 ===== -->
     <a class="sm-bnr" href="samurai.html">
       <img src="img/samurai.svg?v=2" alt="" width="48" height="48">
-      <span class="sm-bnr__t"><b>ガチイク侍の収支</b><small>全レース1レース5,000円で買ったら？</small></span>
+      <span class="sm-bnr__t"><b>ガチイク侍の収支</b><small>自信のあるレースを1レース5,000円で買ったら？</small></span>
       <span class="sm-bnr__v" id="sm-bnr-v"></span><span class="sm-bnr__go">›</span>
     </a>
     <script>
@@ -78,7 +78,7 @@
         const s = a[a.length - 1]; if (!s) return;
         const el = document.getElementById('sm-bnr-v');
         el.className = `sm-bnr__v ${s.diff > 0 ? 'is-plus' : s.diff < 0 ? 'is-minus' : ''}`;
-        el.innerHTML = `<small>${+s.date.slice(4, 6)}/${+s.date.slice(6)} ${s.hit}/${s.n}R的中</small>${s.diff > 0 ? '+' : s.diff < 0 ? '-' : '±'}${Math.abs(s.diff).toLocaleString()}円`;
+        el.innerHTML = `<small>${+s.date.slice(4, 6)}/${+s.date.slice(6)} ${s.hit}/${s.pl ?? s.n}R的中</small>${s.diff > 0 ? '+' : s.diff < 0 ? '-' : '±'}${Math.abs(s.diff).toLocaleString()}円`;
       }).catch(() => {});
     </script>
 

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#12305f">
   <title>ガチイク侍の収支｜GACHIIKU</title>
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4046510253561094" crossorigin="anonymous"></script>
-  <meta name="description" content="AI予想「ガチイク侍」が全レースを1レース5000円で買ったらどうなるか。その日の収支をレースごとに記録します。">
+  <meta name="description" content="AI予想「ガチイク侍」が自信のあるレースを1レース5000円で買ったらどうなるか。その日の収支をレースごとに記録します。">
   <link rel="canonical" href="https://gachiikuboat.com/samurai.html">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,7 +35,7 @@
       <img src="img/samurai.svg?v=2" alt="ガチイク侍" width="72" height="72">
       <div>
         <h1>ガチイク侍の収支</h1>
-        <p>侍のAI予想で、<b>全レースを1レース5,000円</b>ずつ3連単で買ったらどうなるか。レースが終わるたびに足していきます。</p>
+        <p>侍のAI予想で、<b>自信のあるレースを1レース5,000円</b>ずつ3連単で買ったらどうなるか（12/9までは全レース）。レースが終わるたびに足していきます。</p>
       </div>
     </div>
     <div class="sm-date"><select id="sm-day" aria-label="日付"></select></div>
@@ -165,7 +165,7 @@
           <td class="sm-days__o">${o ? `${o.hit}<small>/${o.n}R</small>` : '—'}</td><td class="sm-days__o ${o ? cls(o.diff) : ''}">${o ? sgn(o.diff) : '—'}</td></tr>`;
       }).join('');
       document.getElementById('sm-days').innerHTML = `<div class="rc-scroll"><table class="sm-days">
-        <thead><tr><th rowspan="2">日付</th><th colspan="3">全レース5,000円</th><th colspan="2" class="sm-days__o">オッズ勝負</th></tr><tr><th>的中</th><th>回収率</th><th>収支</th><th class="sm-days__o">的中</th><th class="sm-days__o">収支</th></tr></thead><tbody>${rows}</tbody>
+        <thead><tr><th rowspan="2">日付</th><th colspan="3">侍の買い目（1R 5,000円）</th><th colspan="2" class="sm-days__o">オッズ勝負</th></tr><tr><th>的中</th><th>回収率</th><th>収支</th><th class="sm-days__o">的中</th><th class="sm-days__o">収支</th></tr></thead><tbody>${rows}</tbody>
         <tfoot><tr><th>通算</th><td>${t.hit}<small>/${t.n}R</small></td><td>${t.bet ? (t.ret / t.bet * 100).toFixed(1) : 0}%</td><td class="${cls(t.ret - t.bet)}">${sgn(t.ret - t.bet)}</td>
           <td class="sm-days__o">${u.hit}<small>/${u.n}R</small></td><td class="sm-days__o ${cls(u.ret - u.bet)}">${sgn(u.ret - u.bet)}<small>${u.bet ? ` ${(u.ret / u.bet * 100).toFixed(1)}%` : ''}</small></td></tr></tfoot></table></div>`;
     }

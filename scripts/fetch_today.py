@@ -405,15 +405,14 @@ def update_odds(v, hd, now_min):
             if o:
                 x['fin'] = o
                 changed = True
-        elif not res and race.get('deadline') is not None and -3 <= race['deadline'] - now_min <= 8 and pre < 2:
+        elif not res and race.get('deadline') is not None and 0 <= race["deadline"] - now_min <= 8 and pre < 2:
             o = parse_odds3t(get(f'odds3t?rno={race["no"]}&jcd={jcd:02d}&hd={hd}'))
             pre += 1
             if o:
                 if race['deadline'] - now_min >= 0:
                     x['pre'] = o
                     x['t'] = now_min
-                else:
-                    x.setdefault('fin', o)  # 締切後〜結果前は締切時オッズ
+                # 締切後〜結果前のオッズは、締切が延びていると確定前のことがあるので fin にはしない（結果が出てから取り直す）
                 changed = True
     rec = {k: x for k, x in rec.items() if x}
     if changed:

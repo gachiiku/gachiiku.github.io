@@ -78,7 +78,7 @@
       : `イン受難と見た。${x.c[h]}コースの${h + 1}号艇 ${nm(h)}を本命に推すでござる。`);
     say.push(`相手筆頭は${t2 + 1}号艇 ${nm(t2)}。`);
     const cover = x.bets.reduce((s, [k]) => s + ((x.tri.find((t) => t[0] === k) || [0, 0])[1]), 0);
-    say.push(`買い目は${x.bets.length}点、当たる見込みはおよそ${Math.round(cover * 100)}%でござる。`);
+    say.push(x.sk ? '本命の組でも当たる見込みが薄い。このレースは見送るでござる。' : x.bets.length ? `買い目は${x.bets.length}点、当たる見込みはおよそ${Math.round(cover * 100)}%でござる。` : 'オッズが低すぎて儲からぬゆえ、見送るでござる。');
     if (!x.ex) say.push('※まだ展示前ゆえ、展示のあとに見直すでござる。');
     const mark = ['◎', '○', '▲', '△', '×', ''];
     const bars = idx.map((i, r) => {
@@ -101,9 +101,9 @@
       <div class="ai-grid">
         <div><h5 class="rp-sub">1着の確率</h5><ol class="ai-rank">${bars}</ol></div>
         <div><h5 class="rp-sub">3連単 侍の買い目 <small>5,000円・${x.bets.length}点${x.gm ? '・ガミなし' : ''}</small></h5>
-          ${x.bets.length ? `<ol class="ai-bets">${bets}</ol>` : '<p class="ai-ob__skip">見送り：どの組もオッズが低く、当たっても5,000円を下回るため買いません。</p>'}
-          ${x.gm ? `<p class="ai-ob__skip">締切前のオッズで、どれが当たっても5,000円以上戻るように配分しています（締切までにオッズが下がると届かないことがあります）。</p>`
-            : (!result ? '<p class="ai-ob__skip">仮の配分です。締切の8分前ごろにオッズを見て、ガミらない（当たっても損しない）配分に組み直します。</p>' : '')}</div>
+          ${x.bets.length ? `<ol class="ai-bets">${bets}</ol>` : `<p class="ai-ob__skip">見送り：${x.sk ? `侍の本命の組が${Math.round((x.tri[0] || [0, 0])[1] * 100)}%と自信が足りないため、このレースは買いません（12%以上のレースだけ買います）。` : 'どの組もオッズが低く、当たっても5,000円を下回るため買いません。'}</p>`}
+          ${x.gm && x.bets.length ? `<p class="ai-ob__skip">締切前のオッズで、どれが当たっても5,000円以上戻るように配分しています（締切までにオッズが下がると届かないことがあります）。</p>`
+            : (!result && !x.sk ? '<p class="ai-ob__skip">仮の配分です。締切の8分前ごろにオッズを見て、ガミらない（当たっても損しない）配分に組み直します。</p>' : '')}</div>
       </div>
       ${x.ob && x.ob.src ? `<div class="ai-ob"><h5 class="rp-sub">オッズ勝負 <small>${x.ob.src === 'pre' ? '締切前のオッズで判断' : '締切時オッズで計算（参考）'}・期待値1.2以上だけ</small></h5>
         ${x.ob.bets.length ? `<ol class="ai-bets">${x.ob.bets.map(([k, y, o, e]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<small>${o}倍・期待値${e}</small><b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('')}</ol>`

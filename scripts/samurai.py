@@ -35,7 +35,9 @@ OUT = ROOT / 'data' / 'samurai'
 CACHE = ROOT / 'data' / '.samurai_ctx.pkl'
 BUDGET = 5000
 UNIT = 100
-BET = {'cover': 0.55, 'max': 24, 'min': 5}   # 3連単の確率の合計が55%に届くまで（5〜24点）、確率に比例して配る
+BET = {'cover': 0.55, 'max': 24, 'min': 5, 'conf': 0.12}
+# conf: 侍の本命の組（3連単で一番確率が高い組）がこれ未満のレースは見送り。7/1〜12/8の2.45万レースで、
+#   全レース買うと回収率 82.8%（7-9月）/ 83.0%（10-12月）→ 12%以上だけ買うと 86.1% / 89.1%（1日あたり約39レース）   # 3連単の確率の合計が55%に届くまで（5〜24点）、確率に比例して配る
 ADJ_M, ADJ_R = 120, 90
 Z = str.maketrans('０１２３４５６ＫＬＦＳ', '0123456KLFS')
 
@@ -216,7 +218,7 @@ def allocate(tri, cover=None, mx=None, mn=None):
     return [(k, n * UNIT) for (k, _), n in zip(pick, u)]
 
 
-GAMI = 1.1   # ガミらない余裕: 締切前のオッズで「当たれば5,000円×1.1以上戻る」ように配る（締切にかけて人気の組はオッズが下がるため）
+GAMI = 1.25  # ガミらない余裕: 締切前のオッズで「当たれば5,000円×1.25以上戻る」ように配る。決めてから締切までに、オッズは10組に1組が2〜3割下がるため（12/8〜9の実測）
 
 
 def no_gami(cand, odds, mx=None):
@@ -561,7 +563,8 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
             bets = [(k, y) for k, y, *_ in x['bets']]
         else:
             boats, X1, A, p, tri, eb = predict_race(ctx, model, base, v, r, adj)
-            mb, gm = main_bets(tri, odds.get(key))
+            sk = tri[0][1] < BET['conf']
+            mb, gm = ([], bool(odds_of(odds.get(key)))) if sk else main_bets(tri, odds.get(key))
             bets = [(k, y) for k, y, _ in mb]
             x = {'j': v['id'], 'v': v['name'], 'r': r['no'], 'dl': r.get('deadline'), 'name': r['name'],
                  'ex': all(b.get('exTime') for b in r['boats']), 'at': now_min,
@@ -573,7 +576,7 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
                  'adj': [[describe_adj(adj, b)[0], describe_adj(adj, b)[1], describe_adj(adj, b)[2], describe_adj(adj, b)[3]] for b in boats],
                  'tri': [['-'.join(map(str, k)), round(q, 4)] for k, q in tri[:12]],
                  'bets': [['-'.join(map(str, k)), y] + ([o] if o else []) for k, y, o in mb],
-                 'gm': gm, 'oat': (odds.get(key) or {}).get('t') if gm else None,
+                 'sk': sk, 'gm': gm, 'oat': (odds.get(key) or {}).get('t') if gm else None,
                  'eb': [round(eb[b['lane']], 2) for b in boats],
                  'ob': odds_part(tri, odds.get(key), None)}
         if res and res.get('order') and res.get('payout'):
@@ -602,7 +605,7 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
     return {
         'date': day, 'budget': BUDGET, 'rule': BET, 'gami': GAMI, 'ver': 2,
         'races': out,
-        'sum': {'n': len(fin), 'all': len(out), 'hit': sum(1 for x in fin if x['ret']), 'hon': hon,
+        'sum': {'n': len(fin), 'all': len(out), 'pl': sum(1 for x in fin if x['bets']), 'hit': sum(1 for x in fin if x['ret']), 'hon': hon,
                 'bet': bet, 'ret': ret, 'diff': ret - bet, 'roi': round(ret / bet * 100, 1) if bet else 0,
                 'best': max((x['ret'] for x in fin), default=0),
                 'gami': sum(1 for x in fin if 0 < x['ret'] < sum(b[1] for b in x['bets']) - x['refund']),

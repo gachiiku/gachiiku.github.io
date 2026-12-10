@@ -68,6 +68,38 @@
   // 学習: 2023〜2026/6の約19万レース。検証（学習に使っていない2026/7〜12/3の2.4万レース）で
   // 3連単の上位10点に入る割合 46.7%→52.3%。買い方の的中率（11/22〜12/1）30.6%→56.7%
   const V2 = { n: 23775, top10: 52.3, top10Old: 46.7 };
+  const pc = (v) => (v >= 0.1 ? Math.round(v * 100) : (v * 100).toFixed(1)) + '%';
+  // オッズ勝負の理由: 侍が市場（オッズの売れ方）より高く見ている艇と、その理由
+  function obWhy(x, nm) {
+    const ob = x.ob;
+    if (!ob || !ob.bets || !ob.bets.length) return '';
+    const lanes = [...new Set(ob.bets.flatMap(([k]) => k.split('-').map(Number)))];
+    const out = [];
+    if (ob.bt) {
+      const gap = lanes.map((l) => ({ l, s3: ob.bt[l - 1][2], m3: ob.bt[l - 1][3], s1: ob.bt[l - 1][0], m1: ob.bt[l - 1][1] }))
+        .filter((g) => g.m3 > 0 && g.s3 / g.m3 >= 1.1).sort((a, b) => b.s3 / b.m3 - a.s3 / a.m3).slice(0, 2);
+      for (const g of gap) {
+        const ups = (x.why && x.why[g.l - 1] || []).filter(([s]) => s === '+').map(([, t]) => esc(t));
+        out.push(`<li><span class="ln ln-${g.l}">${g.l}</span><div><b>${nm(g.l - 1)}</b>：侍は3着以内を<b>${pc(g.s3)}</b>と見ているのに、オッズの売れ方では<b>${pc(g.m3)}</b>しか買われていない`
+          + `${g.s1 / Math.max(g.m1, 1e-3) >= 1.2 && g.s1 >= 0.05 ? `（1着も 侍${pc(g.s1)}・市場${pc(g.m1)}）` : ''}。`
+          + `${ups.length ? `<small>侍が高く見ている理由：${ups.join('・')}</small>` : ''}</div></li>`);
+      }
+    }
+    const best = ob.bets.reduce((m, b) => (b[3] > m[3] ? b : m), ob.bets[0]);
+    const head = `${best[0]}は${best[2]}倍。侍の見立て${best[5] != null ? `（${pc(best[5])}）` : ''}とオッズの売れ方${best[6] != null ? `（${pc(best[6])}）` : ''}を混ぜると、100円が平均${Math.round(best[3] * 100)}円で返ってくる計算（期待値${best[3]}）。`;
+    return `<div class="ai-obwhy"><p class="ai-obwhy__h"><b>なぜ穴勝負？</b>${head}市場が見落としていると侍が考える艇：</p>
+      ${out.length ? `<ul class="ai-whys">${out.join('')}</ul>` : '<p class="ai-ob__skip">（この日の記録には艇ごとの比較がありません）</p>'}</div>`;
+  }
+  // レースページの上に出す告知（締切8分前ごろに決まる）
+  function obBanner(x, result) {
+    if (!x || !x.ob || !x.ob.src) return '';
+    const ob = x.ob;
+    if (!ob.bets.length) return '';
+    const best = Math.max(...ob.bets.map((b) => b[3]));
+    const done = result && result.order && 'ret' in ob;
+    return `<a class="ai-obb ${done ? (ob.ret ? 'is-hit' : 'is-miss') : ''}" href="#ai-ob"><b>侍の穴勝負レース</b>
+      <span>${ob.bets.length}点・期待値最大${best}${done ? `・${ob.ret ? `的中 ${ob.ret.toLocaleString()}円` : '外れ'}` : `・締切${x.dl - (ob.t ?? x.dl)}分前のオッズで決定`}</span><i>理由と買い目 ↓</i></a>`;
+  }
   function cardV2(x, boats, result) {
     const nm = (i) => esc(x.nm ? x.nm[i] : boats[i].b.name);
     const idx = [0, 1, 2, 3, 4, 5].sort((a, b) => x.p[b] - x.p[a]);
@@ -95,7 +127,7 @@
       <ul>${rv.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
       ${rv.learn && rv.learn.length ? `<p class="ai-rev__l">次に活かす（答え合わせの補正）</p><ul class="ai-rev__learn">${rv.learn.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}</div>` : '';
     return `<div class="card ai">
-      <h4 class="card__h">AI予想 <small>ガチイク侍がデータで斬る</small><span class="ai-conf ${conf[1]}">${conf[0]}</span></h4>
+      <h4 class="card__h">AI予想 <small>ガチイク侍がデータで斬る</small>${x.ob && x.ob.bets && x.ob.bets.length ? '<span class="ai-conf is-ana">穴勝負</span>' : ''}<span class="ai-conf ${conf[1]}">${conf[0]}</span></h4>
       <div class="ai-head"><img class="ai-sam" src="img/samurai.svg?v=2" alt="ガチイク侍" width="96" height="96">
         <div class="ai-say"><b>ガチイク侍</b><p>${say.join('')}</p></div></div>
       <div class="ai-grid">
@@ -105,8 +137,8 @@
           ${x.gm && x.bets.length ? `<p class="ai-ob__skip">締切前のオッズで、どれが当たっても5,000円以上戻るように配分しています（締切までにオッズが下がると届かないことがあります）。</p>`
             : (!result && !x.sk ? '<p class="ai-ob__skip">仮の配分です。締切の8分前ごろにオッズを見て、ガミらない（当たっても損しない）配分に組み直します。</p>' : '')}</div>
       </div>
-      ${x.ob && x.ob.src ? `<div class="ai-ob"><h5 class="rp-sub">オッズ勝負 <small>${x.ob.src === 'pre' ? '締切前のオッズで判断' : '締切時オッズで計算（参考）'}・期待値1.2以上だけ</small></h5>
-        ${x.ob.bets.length ? `<ol class="ai-bets">${x.ob.bets.map(([k, y, o, e]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<small>${o}倍・期待値${e}</small><b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('')}</ol>`
+      ${x.ob && x.ob.src ? `<div class="ai-ob" id="ai-ob"><h5 class="rp-sub">オッズ勝負 <small>${x.ob.src === 'pre' ? '締切前のオッズで判断' : '締切時オッズで計算（参考）'}・期待値1.2以上だけ</small></h5>
+        ${x.ob.bets.length ? `<ol class="ai-bets">${x.ob.bets.map(([k, y, o, e, , p, q]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<small>${o}倍・期待値${e}${p != null ? `<br>侍${pc(p)}・市場${pc(q)}` : ''}</small><b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('')}</ol>${obWhy(x, nm)}`
           : '<p class="ai-ob__skip">見送り：侍の見立てとオッズを比べて、期待値1.2以上の組がありませんでした。</p>'}</div>`
         : (!result ? '<p class="ai-ob__skip">オッズ勝負：締切の8分前ごろにオッズを見て、買うか見送るかを決めます。</p>' : '')}
       ${why ? `<h5 class="rp-sub">侍の読み <small>▲上げた理由・▼下げた理由</small></h5><ul class="ai-whys">${why}</ul>` : ''}
@@ -330,5 +362,5 @@
     </div>`;
   }
 
-  window.GAI = { predict, card, anaCard };
+  window.GAI = { predict, card, anaCard, obBanner };
 })();

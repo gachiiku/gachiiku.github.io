@@ -514,8 +514,20 @@ def odds_part(tri, rec, res):
     if not src:
         return {'src': None, 'bets': []}
     bets, mix = odds_bets(tri, rec[src])
+    # なぜ買ったか: 侍の確率と、オッズの売れ方から逆算した確率（市場の見方）を並べて残す
+    p = dict(tri)
+    inv = {k: 1 / v for k, v in zip(TRI, rec[src]) if v}
+    s = sum(inv.values()) or 1
+    q = {k: v / s for k, v in inv.items()}
     out = {'src': src, 't': rec.get('t') if src == 'pre' else None,
-           'bets': [['-'.join(map(str, k)), y, od, e, pb] for k, y, od, e, pb in bets]}
+           'bets': [['-'.join(map(str, k)), y, od, e, pb, round(p.get(k, 0), 4), round(q.get(k, 0), 4)] for k, y, od, e, pb in bets]}
+    if bets:
+        # 艇ごと: [1着の確率 侍, 市場, 3着以内の確率 侍, 市場]
+        bt = []
+        for lane in range(1, 7):
+            bt.append([round(sum(v for k, v in p.items() if k[0] == lane), 3), round(sum(v for k, v in q.items() if k[0] == lane), 3),
+                       round(sum(v for k, v in p.items() if lane in k), 3), round(sum(v for k, v in q.items() if lane in k), 3)])
+        out['bt'] = bt
     if res and res.get('order') and res.get('payout'):
         r, ref = settle([(k, y) for k, y, *_ in out['bets']], res) if out['bets'] else (0, 0)
         out.update({'ret': r, 'refund': ref})

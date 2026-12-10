@@ -1445,3 +1445,22 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .sm-obt__b b { font-family: var(--num); margin-left: 4px; }
 .sm-obt__r { white-space: nowrap; }
 .sm-obt__d, .sm-obt__run { text-align: right; font-family: var(--num); white-space: nowrap; font-weight: 700; }
+
+/* 侍の穴勝負: レース上の告知と理由 */
+.ai-obb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 12px; padding: 10px 14px; border-radius: var(--r); background: #fff4e5; border: 1px solid #f3c98b; color: var(--tx); text-decoration: none; }
+.ai-obb b { color: #b45309; font-size: 15px; }
+.ai-obb span { font-size: 13px; color: var(--tx-2); }
+.ai-obb i { margin-left: auto; font-style: normal; font-size: 13px; color: #b45309; font-weight: 700; }
+.ai-obb.is-hit { background: var(--red-2); border-color: #efb6b8; }
+.ai-obb.is-hit b, .ai-obb.is-hit i { color: var(--red); }
+.ai-obb.is-miss { background: var(--bg-2); border-color: var(--line); }
+.ai-obb.is-miss b, .ai-obb.is-miss i { color: var(--tx-2); }
+.ai-obwhy { margin-top: 10px; padding: 10px 12px; border-radius: var(--r); background: #fff8ec; }
+.ai-obwhy__h { font-size: 13px; margin: 0 0 6px; line-height: 1.7; }
+.ai-obwhy__h b:first-child { display: block; color: #b45309; font-size: 14px; }
+.ai-obwhy .ai-whys li div small { display: block; color: var(--tx-3); font-size: 12px; margin-top: 2px; }
+.ai-obwhy .ai-whys li > div { display: block; font-size: 13px; line-height: 1.7; }
+.ai-obwhy .ai-whys li > div b { display: inline; }
+.ai-ob .ai-bets { grid-template-columns: 1fr; }
+.sm-obt__why { display: block; margin-top: 2px; font-size: 11px; color: #b45309; white-space: normal; }
+.sm-next--ob a { border-color: #f3c98b; background: #fff8ec; }

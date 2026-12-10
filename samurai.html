@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261211a">
+  <link rel="stylesheet" href="css/style.css?v=20261211b">
 </head>
 <body>
   <header class="hdr">
@@ -83,12 +83,20 @@
       const o = x.ob, bet = o.bets.reduce((a, b) => a + b[1], 0) - (o.refund || 0), done = 'ret' in o, diff = done ? o.ret - bet : null;
       return `<tr class="${o.ret ? 'is-hit' : ''}">
         <td class="sm-obt__t">${date ? `${md(date)}<br>` : ''}${hm(x.dl)}</td>
-        <td class="sm-obt__v"><a href="race.html?j=${x.j}&r=${x.r}&d=${date || cur.date}">${x.v} ${x.r}R</a><small>${o.src === 'pre' && o.t != null ? `締切${x.dl - o.t}分前のオッズ` : '締切時オッズ（参考）'}</small></td>
+        <td class="sm-obt__v"><a href="race.html?j=${x.j}&r=${x.r}&d=${date || cur.date}">${x.v} ${x.r}R</a><small>${o.src === 'pre' && o.t != null ? `締切${x.dl - o.t}分前のオッズ` : '締切時オッズ（参考）'}</small>${obReason(x)}</td>
         <td class="sm-obt__b">${o.bets.map(([k, y, od]) => `<span class="${k === x.res ? 'is-hit' : ''}">${chip(k)}<i>${od}倍</i><b>${y.toLocaleString()}円</b></span>`).join('')}</td>
         <td class="sm-obt__r">${x.res ? `${chip(x.res)}<small>${x.pay.toLocaleString()}円</small>` : '<small>結果待ち</small>'}</td>
         <td class="sm-obt__d ${done ? cls(diff) : ''}">${done ? (o.ret ? `的中 ${yen(o.ret)}<small>${sgn(diff)}</small>` : sgn(diff)) : '—'}</td>
         ${run == null ? '' : `<td class="sm-obt__run ${cls(run)}">${sgn(run)}</td>`}
       </tr>`;
+    };
+    const pc = (v) => (v >= 0.1 ? Math.round(v * 100) : (v * 100).toFixed(1)) + '%';
+    const obReason = (x) => {
+      const o = x.ob;
+      if (!o.bt) return '';
+      const lanes = [...new Set(o.bets.flatMap(([k]) => k.split('-').map(Number)))];
+      const g = lanes.map((l) => [l, o.bt[l - 1][2], o.bt[l - 1][3]]).filter((a) => a[2] > 0).sort((a, b) => b[1] / b[2] - a[1] / a[2])[0];
+      return g && g[1] / g[2] >= 1.1 ? `<small class="sm-obt__why">${g[0]}号艇 ${x.nm ? x.nm[g[0] - 1] : ''}の3着内を 侍${pc(g[1])}・市場${pc(g[2])}</small>` : '';
     };
     const obHead = (run) => `<thead><tr><th>締切</th><th>レース</th><th>買い目（オッズ・金額）</th><th>結果</th><th>収支</th>${run ? '<th>累計</th>' : ''}</tr></thead>`;
 
@@ -144,6 +152,7 @@
       const mrow = (m) => `<li><b>${m.v} ${m.motor}号機</b><span class="${cls(m.sum)}">${m.sum > 0 ? '+' : ''}${m.sum}点</span><small>${m.n}走・補正 ${pm(m.adj)}/走</small></li>`;
       const rrow = (m) => `<li><b>${m.name}</b><span class="${cls(m.sum)}">${m.sum > 0 ? '+' : ''}${m.sum}点</span><small>${m.n}走・補正 ${pm(m.adj)}/走</small></li>`;
       const pend = d.races.filter((x) => !x.res && !x.sk).slice(0, 4);
+      const obNext = d.races.filter((x) => !x.res && x.ob && x.ob.bets && x.ob.bets.length);
       document.getElementById('sm-learn').innerHTML = d.ver === 2 && s.n ? `<h2 class="sm-h">侍の反省会 <small>${md(d.date)}・終わった${s.n}レースから</small></h2>
         <div class="sm-kinds">
           <div><span>的中</span><b>${k.hit || 0}</b></div><div><span>本命1着・2,3着ずれ</span><b>${k.near || 0}</b></div>
@@ -157,6 +166,7 @@
           <div><h3>見込みより走った選手</h3><ul>${(L.rUp || []).filter((m) => m.sum > 0).map(rrow).join('') || '<li>—</li>'}</ul></div>
           <div><h3>見込みより走れなかった選手</h3><ul>${(L.rDown || []).filter((m) => m.sum < 0).map(rrow).join('') || '<li>—</li>'}</ul></div>
         </div>
+        ${obNext.length ? `<h2 class="sm-h">これからの穴勝負 <small>締切8分前ごろにオッズで決まります</small></h2><div class="sm-next sm-next--ob">${obNext.map((x) => `<a href="race.html?j=${x.j}&r=${x.r}#ai-ob"><span>${hm(x.dl)}</span><b>${x.v} ${x.r}R</b><small>${x.ob.bets.length}点・期待値最大${Math.max(...x.ob.bets.map((b) => b[3]))}</small>${obReason(x)}</a>`).join('')}</div>` : ''}
         ${pend.length ? `<h2 class="sm-h">次のレースの侍の買い目</h2><div class="sm-next">${pend.map((x) => `<a href="race.html?j=${x.j}&r=${x.r}"><span>${hm(x.dl)}</span><b>${x.v} ${x.r}R</b><small>◎${x.p.indexOf(Math.max(...x.p)) + 1}号艇 ${Math.round(Math.max(...x.p) * 100)}%・${x.bets.length}点</small></a>`).join('')}</div>` : ''}` : '';
       let run = 0;
       const rows = d.races.filter((x) => x.res).map((x) => {

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261211b">
+  <link rel="stylesheet" href="css/style.css?v=20261211c">
 </head>
 <body>
   <header class="hdr">
@@ -87,7 +87,7 @@
         <td class="sm-obt__b">${o.bets.map(([k, y, od]) => `<span class="${k === x.res ? 'is-hit' : ''}">${chip(k)}<i>${od}倍</i><b>${y.toLocaleString()}円</b></span>`).join('')}</td>
         <td class="sm-obt__r">${x.res ? `${chip(x.res)}<small>${x.pay.toLocaleString()}円</small>` : '<small>結果待ち</small>'}</td>
         <td class="sm-obt__d ${done ? cls(diff) : ''}">${done ? (o.ret ? `的中 ${yen(o.ret)}<small>${sgn(diff)}</small>` : sgn(diff)) : '—'}</td>
-        ${run == null ? '' : `<td class="sm-obt__run ${cls(run)}">${sgn(run)}</td>`}
+        ${run == null ? '' : `<td class="sm-obt__run ${cls(run)}"><small class="sm-obt__rl">累計 </small>${sgn(run)}</td>`}
       </tr>`;
     };
     const pc = (v) => (v >= 0.1 ? Math.round(v * 100) : (v * 100).toFixed(1)) + '%';

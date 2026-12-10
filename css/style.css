@@ -1194,8 +1194,8 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .ai-rank li { display: grid; grid-template-columns: 18px 26px minmax(0, 11em) 1fr 52px; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .ai-rank .ln { width: 24px; height: 22px; font-size: 13px; }
 .ai-mk { font-weight: 900; color: var(--red); text-align: center; }
-.ai-nm { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ai-nm small { margin-left: 6px; color: var(--tx-3); font-size: 11px; }
+.ai-nm { font-size: 13px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.ai-nm small { display: block; margin-left: 0; color: var(--tx-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-bar { height: 10px; background: var(--bg-2); border-radius: 5px; overflow: hidden; }
 .ai-bar i { display: block; height: 100%; background: var(--navy); border-radius: 5px; }
 .ai-rank b { text-align: right; font-family: var(--num); font-size: 15px; }
@@ -1212,7 +1212,8 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
   .ai-grid { grid-template-columns: 1fr; }
   .ai-sam { width: 72px; height: 72px; }
   .ai-say p { font-size: 13.5px; }
-  .ai-rank li { grid-template-columns: 16px 24px minmax(0, 9.5em) 1fr 46px; gap: 6px; }
+  .ai-rank li { grid-template-columns: 16px 24px minmax(0, 1fr) 44px 52px; gap: 6px; }
+  .ai-nm small { font-size: 10.5px; }
 }
 
 /* ===== 広告枠（js/ads.js で広告のIDを入れるまでは出さない） ===== */
@@ -1321,7 +1322,7 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .sm-days tfoot th, .sm-days tfoot td { font-weight: 700; border-top: 2px solid var(--line-2); }
 .sm-days small { font-size: 11px; color: var(--tx-3); }
 .sm-note { font-size: 12px; color: var(--tx-2); line-height: 1.8; margin-top: 24px; background: var(--bg-2); border-radius: var(--r); padding: 12px 14px; }
-@media (max-width: 600px) { .sm-sum__main b { font-size: 28px; } .sm-bets, .sm-race__m { padding-left: 10px; } }
+@media (max-width: 600px) { .sm-sum__main b { font-size: 28px; } .sm-bets, .sm-race__m { padding-left: 10px; } .sm-sum__grid { gap: 10px 6px; } .sm-sum__grid b { font-size: clamp(13px, 4.1vw, 17px); white-space: nowrap; } }
 .sm-race__d small { font-size: 11px; margin-left: 4px; }
 .sm-bnr { display: flex; align-items: center; gap: 12px; margin: 12px max(16px, calc((100% - 1200px) / 2)); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--navy-2); color: inherit; text-decoration: none; }
 .sm-bnr__t { flex: 1; display: flex; flex-direction: column; }
@@ -1464,3 +1465,15 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .ai-ob .ai-bets { grid-template-columns: 1fr; }
 .sm-obt__why { display: block; margin-top: 2px; font-size: 11px; color: #b45309; white-space: normal; }
 .sm-next--ob a { border-color: #f3c98b; background: #fff8ec; }
+@media (max-width: 600px) {
+  .sm-obt { min-width: 0; }
+  .sm-obt thead { display: none; }
+  .sm-obt, .sm-obt tbody { display: block; width: 100%; }
+  .sm-obt tr { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: 't v d' 'b b b' 'r r run'; gap: 4px 10px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+  .sm-obt td { display: block; border: 0; padding: 0; }
+  .sm-obt__t { grid-area: t; } .sm-obt__v { grid-area: v; white-space: normal; } .sm-obt__d { grid-area: d; }
+  .sm-obt__b { grid-area: b; min-width: 0; } .sm-obt__r { grid-area: r; display: flex !important; align-items: center; gap: 6px; } .sm-obt__run { grid-area: run; font-size: 12px; }
+  .sm-obt__r small { display: inline; }
+}
+.sm-obt__rl { display: none; font-weight: 400; color: var(--tx-3); }
+@media (max-width: 600px) { .sm-obt__rl { display: inline; } }

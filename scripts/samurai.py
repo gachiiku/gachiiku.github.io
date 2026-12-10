@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import samurai_model as SM  # noqa: E402
+import samurai_wx as WXM  # noqa: E402
 from samurai_state import State, hist_files, d8, ymd, HIST  # noqa: E402
 
 # キャッシュ（pickle）を、スクリプトとして実行しても import しても同じ名前で読めるように
@@ -61,6 +62,7 @@ class Ctx:  # noqa: E302
         self.adj = {'m': defaultdict(_zero), 'r': defaultdict(_zero)}
         self.qm, self.qr = deque(), deque()
         self.day = None
+        self.wx = None  # 風・波の表（samurai_wx.WxTable）
 
     def expire(self, day):
         self.st.expire(day)
@@ -99,6 +101,8 @@ class Ctx:  # noqa: E302
                     for b in boats:
                         self.add_resid(day, b['mkey'], b['no'], SM.POINT.get(pos[b['lane']], 0) - E[b['lane']])
         self.st.add_day(day, data)
+        if self.wx is not None:
+            self.wx.add_day(day, data, wx_all().get(day))
         self.day = day
 
     def boat(self, no, lane, c, jcd, mno, ex):
@@ -112,12 +116,22 @@ Ctx.__module__ = 'samurai'
 _zero.__module__ = 'samurai'
 
 
+_WX = None
+
+
+def wx_all():
+    global _WX
+    if _WX is None:
+        _WX = WXM.load_all()
+    return _WX
+
+
 def context(day, base):
     """day の朝の時点の Ctx（前日までの hist）。同じ日・同じ hist ならキャッシュを使う"""
     last = max((p.name[:8] for p in HIST.glob('*/*.json.gz') if p.name[:8] < day), default='')
     try:
         c = pickle.loads(CACHE.read_bytes())
-        if c.get('day') == day and c.get('last') == last:
+        if c.get('day') == day and c.get('last') == last and getattr(c['ctx'], 'wx', None) is not None:
             return c['ctx']
     except Exception:
         pass
@@ -127,6 +141,7 @@ def context(day, base):
         ctx.expire(dt)
         ctx.add_hist_day(dt, data, learn=dt >= learn_from)
     ctx.expire(day)
+    ctx.wx = WXM.build(day)
     try:
         CACHE.write_bytes(pickle.dumps({'day': day, 'last': last, 'ctx': ctx}))
     except Exception:
@@ -148,6 +163,12 @@ def predict_race(ctx, model, base, v, r, adj):
     ven = ctx.st.venue(v['id'])
     X1, X2, X3 = SM.features(boats, ven)
     A = [SM.adj_feats(adj, b) for b in boats]
+    if model.get('wx'):
+        # 風・波（その場の最新の水面気象）。A の後ろに足す（1着の重みだけが使う。2・3着は重みの数で切れる）
+        w = WXM.live(v)
+        for b in boats:
+            b['_wx'] = (w, ctx.wx.rates(v['id'], w, b['c']) if ctx.wx and w else None)
+        A = [a + (ctx.wx.feats(v['id'], w, b['c']) if ctx.wx else [0.0] * 4) for a, b in zip(A, boats)]
     p, tri = predict_with(X1, X2, X3, A, [b['c'] for b in boats], [b['lane'] for b in boats], model)
     _, tb = SM.predict(boats, ven, base)
     eb = SM.expected_points(SM.pos_probs([b['lane'] for b in boats], tb))
@@ -336,6 +357,16 @@ def word(name, b, card, ven, boats, adj):
         return f'最近の調子：侍の見込みより平均{r[0] / r[1]:+.1f}点/走（直近{r[1]}走）' if r and r[1] else None
     if name == 'fl':
         return 'F持ち（スタートを控えやすい）'
+    if name in ('wx_w', 'wx_v', 'wspd_in', 'wave_in') and b.get('_wx') and b['_wx'][0] and b['_wx'][1]:
+        w, (base, rw, rv, n) = b['_wx']
+        if name == 'wx_w':
+            return f'{w[1]}{"" if w[1] == "無風" else f"の風{w[2]}m"}のとき、この場の{c}コースの1着率 {rw * 100:.0f}%（いつも {base * 100:.0f}%）'
+        if name == 'wx_v':
+            return f'波{w[3]}cmのとき、この場の{c}コースの1着率 {rv * 100:.0f}%（いつも {base * 100:.0f}%）'
+        if name == 'wspd_in':
+            return f'風{w[2]}m（風が強いとインは不利になりやすい）'
+        if name == 'wave_in':
+            return f'波{w[3]}cm（波が高いとインは不利になりやすい）'
     return None
 
 

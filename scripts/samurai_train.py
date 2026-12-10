@@ -246,8 +246,10 @@ def stage2():
     from collections import deque, defaultdict
     from samurai_state import d8, ymd
     from datetime import timedelta
+    import samurai_wx as WXM
     base = json.loads((ROOT / 'data' / 'samurai_model_base.json').read_text(encoding='utf-8'))
     st = State()
+    wxt, wxall = WXM.WxTable(), WXM.load_all()   # 風・波（前日までの全レースの表）
     adj = {'m': defaultdict(lambda: [0.0, 0]), 'r': defaultdict(lambda: [0.0, 0])}
     qm, qr = deque(), deque()
     rows = []
@@ -291,7 +293,8 @@ def stage2():
                         todo.append((b, SM.POINT.get(p, 0) - E[b['lane']]))
                     top = sorted((p, l) for l, p in pos.items() if isinstance(p, int))
                     if day >= WARM and len(top) >= 3 and [p for p, _ in top[:3]] == [1, 2, 3]:
-                        X1 = [x + a for x, a in zip(X1, A)]
+                        w = wxall.get(day, {}).get(str(jcd), {}).get(str(r['r']))
+                        X1 = [x + a + wxt.feats(jcd, w, b['c']) for x, a, b in zip(X1, A, boats)]
                         X2 = [x + a for x, a in zip(X2, A)]
                         X3 = [x + a for x, a in zip(X3, A)]
                         rows.append((day, jcd, X1, X2, X3, [b['c'] for b in boats], [top[i][1] - 1 for i in range(3)], [0] * 6))
@@ -305,9 +308,10 @@ def stage2():
             adj['r'][k][1] += 1
             qr.append((day, k, d))
         st.add_day(day, data)
+        wxt.add_day(day, data, wxall.get(day))
         if day[6:] == '01' and day[4:6] in ('01', '07'):
             print(f'  {day} {len(rows)}レース {time.time() - t0:.0f}秒', flush=True)
-    F1, F2 = SM.F1 + ['mres', 'rres'], SM.F2 + ['mres', 'rres']
+    F1, F2 = SM.F1 + ['mres', 'rres'] + WXM.NAMES, SM.F2 + ['mres', 'rres']
     tr = [r for r in rows if r[0] < TRAIN_END]
     va = [r for r in rows if r[0] >= TRAIN_END]
     cp2, cp3 = base['cp2'], base['cp3']
@@ -324,7 +328,7 @@ def stage2():
     print('1着の重み', dict(zip(F1, np.round(w1, 3))))
     print('2着の重み', dict(zip(F2, np.round(w2, 3))))
     print('3着の重み', dict(zip(F2, np.round(w3, 3))))
-    model = dict(base, w1=w1.tolist(), w2=w2.tolist(), w3=w3.tolist(), f1=F1, f2=F2, adj={'m': 120, 'r': 90})
+    model = dict(base, w1=w1.tolist(), w2=w2.tolist(), w3=w3.tolist(), f1=F1, f2=F2, adj={'m': 120, 'r': 90}, wx=True)
     (ROOT / 'data' / 'samurai_model.json').write_text(json.dumps(model, separators=(',', ':')), encoding='utf-8')
     evaluate(va, model)
 

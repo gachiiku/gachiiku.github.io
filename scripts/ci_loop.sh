@@ -22,6 +22,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
     if [ ! -f "data/hist/$Y/$D.json.gz" ]; then
       python -u scripts/fetch_history.py || echo 'fetch_history 失敗（次の回に再挑戦）'
       NEW_HIST=1
+      python -u scripts/fetch_weather.py || echo '水面気象の取得に失敗（次の日に再挑戦）'
     fi
     # 全場のレースが終わったら、明日の出走表を取っておく（取れるまで。空のファイルや、出走表がまだの場があれば取り直す）
     TMR=$(date -d tomorrow +%Y%m%d)

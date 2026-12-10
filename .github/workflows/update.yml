@@ -61,6 +61,7 @@ jobs:
           find _site/data/hist -name '*.json.gz' | sort | head -n -400 | xargs -r rm -f
           rm -f _site/data/.fetch.lock
           rm -rf _site/data/odds   # オッズは侍の計算用（公開しない）
+          rm -rf _site/data/wx     # 水面気象は侍の学習用（公開しない）
 
       - uses: actions/upload-pages-artifact@v3
         with:

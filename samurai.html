@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261207b">
+  <link rel="stylesheet" href="css/style.css?v=20261211a">
 </head>
 <body>
   <header class="hdr">
@@ -41,11 +41,15 @@
     <div class="sm-date"><select id="sm-day" aria-label="日付"></select></div>
     <div id="sm-sum"></div>
     <div id="sm-learn"></div>
+    <h2 class="sm-h" id="ob">オッズ勝負で買ったレース <small id="sm-obcnt"></small></h2>
+    <div id="sm-oblist"></div>
     <h2 class="sm-h">レースごとの収支と反省会 <small id="sm-cnt"></small></h2>
     <div class="sm-seg seg seg--sm"><button data-f="all" class="is-on">すべて</button><button data-f="hit">的中だけ</button></div>
     <div id="sm-list"></div>
     <h2 class="sm-h">日ごとの収支</h2>
     <div id="sm-days"></div>
+    <h2 class="sm-h" id="oball">オッズ勝負の通算 <small id="sm-oballcnt"></small></h2>
+    <div id="sm-oball"></div>
     <p class="sm-note"><b>侍（v2）の予想</b>：場のコース別の傾向、選手のコース別成績・ST・決まり手の癖（1コースの負け方×攻める艇の勝ち方）、勝率・モーター・展示タイム、そしてレースが終わるたびの答え合わせ（モーターと選手が侍の見込みより何点上・下で走っているか）から、1着・2着・3着を別々に計算します。重みは2023〜2026年6月の約19万レースで学習。学習に使っていない2.4万レース（2026/7〜12/3）で、3連単の上位10点に入る割合 52.3%（旧侍 46.7%）。<br>
       <b>買うレース</b>（12/10から）：侍の本命の組（3連単で一番確率が高い組）が<b>12%以上</b>のレースだけ買い、それ以外は見送ります。7/1〜12/8の2.45万レースで試すと、全レース買った場合の回収率 82.8%（7〜9月）/ 83.0%（10〜12月）が、12%以上だけにすると 86.1% / 89.1% に上がりました（1日あたり約40レース）。<br>
       <b>買い方</b>：3連単の確率の高い順に、確率の合計が<b>55%に届くまで（5〜24点）</b>を候補にします。12/7からは<b>ガミらない配分</b>：締切の8分前〜締切に取ったオッズで、どの組が当たっても払戻が5,000円の1.25倍以上（12/10から。12/9までは1.1倍）になる金額を各組に置き、5,000円に入りきらない組（オッズが低すぎる組）は買いません。残りは確率に比例して足します。12/5〜12/7の440レースで試すと、的中のうちトリガミは248回中57回 → 241回中3回に減り、回収率はほぼ同じでした。オッズが取れなかったレースだけ、確率に比例して配ります（12/6以前の記録はこの配り方）。欠場艇を含む組は返還、レース中止は買いません。予想は展示のあとのデータで計算します。同じ期間（11/22〜12/1）で比べると、的中率は旧侍 30.6% → 56.7%、回収率は 82.8% → 82.3% でした。11/22〜12/3 の記録は、侍v2 でその日の朝までのデータだけを使って計算し直したものです。<br>
@@ -74,6 +78,19 @@
     const chip = (k) => k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('');
     const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     let filter = 'all', cur = null;
+    const spent = (x) => x.bets.reduce((a, b) => a + b[1], 0);
+    const obRow = (date, x, run) => {
+      const o = x.ob, bet = o.bets.reduce((a, b) => a + b[1], 0) - (o.refund || 0), done = 'ret' in o, diff = done ? o.ret - bet : null;
+      return `<tr class="${o.ret ? 'is-hit' : ''}">
+        <td class="sm-obt__t">${date ? `${md(date)}<br>` : ''}${hm(x.dl)}</td>
+        <td class="sm-obt__v"><a href="race.html?j=${x.j}&r=${x.r}&d=${date || cur.date}">${x.v} ${x.r}R</a><small>${o.src === 'pre' && o.t != null ? `締切${x.dl - o.t}分前のオッズ` : '締切時オッズ（参考）'}</small></td>
+        <td class="sm-obt__b">${o.bets.map(([k, y, od]) => `<span class="${k === x.res ? 'is-hit' : ''}">${chip(k)}<i>${od}倍</i><b>${y.toLocaleString()}円</b></span>`).join('')}</td>
+        <td class="sm-obt__r">${x.res ? `${chip(x.res)}<small>${x.pay.toLocaleString()}円</small>` : '<small>結果待ち</small>'}</td>
+        <td class="sm-obt__d ${done ? cls(diff) : ''}">${done ? (o.ret ? `的中 ${yen(o.ret)}<small>${sgn(diff)}</small>` : sgn(diff)) : '—'}</td>
+        ${run == null ? '' : `<td class="sm-obt__run ${cls(run)}">${sgn(run)}</td>`}
+      </tr>`;
+    };
+    const obHead = (run) => `<thead><tr><th>締切</th><th>レース</th><th>買い目（オッズ・金額）</th><th>結果</th><th>収支</th>${run ? '<th>累計</th>' : ''}</tr></thead>`;
 
     function render(d) {
       cur = d;
@@ -103,9 +120,23 @@
           <div><span>払戻</span><b>${yen(d.odds.ret)}</b></div>
           <div><span>最高払戻</span><b>${yen(d.odds.best)}</b></div>
         </div>
+        <p class="sm-sum__rest"><a href="#ob">この日に勝負した${d.odds.n}レースを見る ↓</a>　<a href="#oball">通算の成績を見る ↓</a></p>
         ${d.odds.pre < d.odds.n + d.odds.skip ? `<p class="sm-sum__rest">※締切前のオッズが取れなかったレース（${d.odds.n + d.odds.skip - d.odds.pre}R）は、締切時オッズで計算した参考の数字です。</p>` : ''}
       </div>` : ''}`;
       document.getElementById('sm-cnt').textContent = `${s.n}レース`;
+      {
+        let run = 0;
+        const ob = d.races.filter((x) => x.ob && x.ob.bets && x.ob.bets.length).map((x) => {
+          if ('ret' in x.ob) run += x.ob.ret - (x.ob.bets.reduce((a, b) => a + b[1], 0) - (x.ob.refund || 0));
+          return [x, run];
+        });
+        const sk = d.races.filter((x) => x.ob && x.ob.src && !x.ob.bets.length).length;
+        document.getElementById('sm-obcnt').textContent = d.odds ? `${md(d.date)}・${ob.length}レース（見送り${sk}）` : '';
+        document.getElementById('sm-oblist').innerHTML = !d.odds ? '<p class="sm-empty">この日はオッズ勝負の記録がありません（12/4から）。</p>'
+          : ob.length ? `<p class="sm-obnote">侍の確率とオッズを混ぜて、期待値（当たる確率×オッズ）が1.2以上の組だけを買ったレースです。赤い行が的中。見送ったレースは載せていません。</p>
+            <div class="rc-scroll"><table class="sm-obt">${obHead(true)}<tbody>${ob.map(([x, r]) => obRow(null, x, r)).join('')}</tbody></table></div>`
+          : '<p class="sm-empty">まだ勝負したレースがありません。</p>';
+      }
       // 反省会のまとめ（v2 のみ）
       const L = d.learn || {};
       const k = L.kinds || {};
@@ -129,12 +160,12 @@
         ${pend.length ? `<h2 class="sm-h">次のレースの侍の買い目</h2><div class="sm-next">${pend.map((x) => `<a href="race.html?j=${x.j}&r=${x.r}"><span>${hm(x.dl)}</span><b>${x.v} ${x.r}R</b><small>◎${x.p.indexOf(Math.max(...x.p)) + 1}号艇 ${Math.round(Math.max(...x.p) * 100)}%・${x.bets.length}点</small></a>`).join('')}</div>` : ''}` : '';
       let run = 0;
       const rows = d.races.filter((x) => x.res).map((x) => {
-        run += x.ret - (d.budget - x.refund);
+        run += x.ret - (spent(x) - x.refund);
         return { x, run };
       });
       const shown = rows.filter(({ x }) => filter === 'all' || x.ret).reverse();
       document.getElementById('sm-list').innerHTML = shown.length ? shown.map(({ x, run }) => {
-        const diff = x.ret - (d.budget - x.refund);
+        const diff = x.ret - (spent(x) - x.refund);
         return `<details class="sm-race ${x.ret ? 'is-hit' : ''}">
           <summary>
             <span class="sm-race__t">${hm(x.dl)}</span>
@@ -170,6 +201,37 @@
           <td class="sm-days__o">${u.hit}<small>/${u.n}R</small></td><td class="sm-days__o ${cls(u.ret - u.bet)}">${sgn(u.ret - u.bet)}<small>${u.bet ? ` ${(u.ret / u.bet * 100).toFixed(1)}%` : ''}</small></td></tr></tfoot></table></div>`;
     }
 
+    async function obAll() {
+      const ds = idx.filter((s) => s.odds && s.odds.n);
+      const all = (await Promise.all(ds.map((s) => get(`data/samurai/${s.date}.json`)))).filter(Boolean);
+      const hits = [], t = { n: 0, hit: 0, bet: 0, ret: 0 };
+      for (const d of all) {
+        for (const x of d.races) {
+          const o = x.ob;
+          if (!o || !o.bets || !o.bets.length || !('ret' in o)) continue;
+          const bet = o.bets.reduce((a, b) => a + b[1], 0) - (o.refund || 0);
+          t.n++; t.bet += bet; t.ret += o.ret;
+          if (o.ret) { t.hit++; hits.push([d.date, x]); }
+        }
+      }
+      const top = hits.reduce((m, h) => (!m || h[1].ob.ret > m[1].ob.ret ? h : m), null);
+      document.getElementById('sm-oballcnt').textContent = all.length ? `${md(all[0].date)}〜${md(all[all.length - 1].date)}・${all.length}日` : '';
+      document.getElementById('sm-oball').innerHTML = !t.n ? '<p class="sm-empty">まだ記録がありません。</p>' : `<div class="sm-sum card">
+        <div class="sm-sum__main"><span>オッズ勝負の通算</span><b class="${cls(t.ret - t.bet)}">${sgn(t.ret - t.bet)}</b></div>
+        <div class="sm-sum__grid">
+          <div><span>勝負したレース</span><b>${t.n}<small>R</small></b></div>
+          <div><span>的中</span><b>${t.hit}<small>R（${(t.hit / t.n * 100).toFixed(1)}%）</small></b></div>
+          <div><span>回収率</span><b class="${t.ret >= t.bet ? 'is-plus' : ''}">${(t.ret / t.bet * 100).toFixed(1)}%</b></div>
+          <div><span>投資</span><b>${yen(t.bet)}</b></div>
+          <div><span>払戻</span><b>${yen(t.ret)}</b></div>
+          <div><span>最高払戻</span><b>${yen(top ? top[1].ob.ret : 0)}</b></div>
+        </div>
+        ${top ? `<p class="sm-sum__rest">いちばん大きい当たり（${md(top[0])} ${top[1].v} ${top[1].r}R ${yen(top[1].ob.ret)}）を除くと、回収率は <b>${((t.ret - top[1].ob.ret) / t.bet * 100).toFixed(1)}%</b>。穴狙いは数本の大当たりで収支が大きく動くので、1日のプラス・マイナスより通算で見てください。</p>` : ''}
+      </div>
+      <h3 class="sm-h3">的中したレース（${t.hit}本）</h3>
+      ${hits.length ? `<div class="rc-scroll"><table class="sm-obt">${obHead(false)}<tbody>${hits.reverse().map(([dt, x]) => obRow(dt, x, null)).join('')}</tbody></table></div>` : '<p class="sm-empty">まだ的中がありません。</p>'}`;
+    }
+
     let idx = [];
     async function load(day) {
       const d = await get(`data/samurai/${day}.json`);
@@ -196,6 +258,7 @@
       };
       days();
       await load(day);
+      obAll();
       // 今日の分は3分おきに読み直す
       setInterval(async () => {
         if (sel.value !== idx[idx.length - 1].date || document.hidden) return;

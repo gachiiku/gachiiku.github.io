@@ -1424,3 +1424,24 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .sp-peers a.is-on { font-weight: 900; }
 .rc-about { margin: 24px 16px; } .rc-about a { color: var(--navy); text-decoration: underline; }
 .gd { max-width: 820px; margin: 0 auto; padding: 24px 20px 64px; } @media (max-width: 600px) { .gd { padding: 16px 16px 48px; } .gd h1 { font-size: 20px; } }
+
+/* オッズ勝負で買ったレースの一覧 */
+.sm-obnote { font-size: 13px; color: var(--tx-3); margin: 0 0 8px; }
+.sm-h3 { font-size: 15px; margin: 16px 0 8px; }
+.sm-obt { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sm-obt th, .sm-obt td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.sm-obt thead th { font-size: 12px; color: var(--tx-3); font-weight: 500; white-space: nowrap; }
+.sm-obt tr.is-hit { background: var(--red-2); }
+.sm-obt__t { font-family: var(--num); white-space: nowrap; color: var(--tx-2); }
+.sm-obt__v { white-space: nowrap; }
+.sm-obt__v a { font-weight: 700; }
+.sm-obt__v small, .sm-obt__r small, .sm-obt__d small { display: block; font-size: 11px; color: var(--tx-3); font-weight: 400; }
+.sm-obt__b { min-width: 200px; }
+.sm-obt__b .ln { width: 20px; height: 20px; font-size: 12px; line-height: 20px; }
+.sm-obt__r .ln { width: 20px; height: 20px; font-size: 12px; line-height: 20px; }
+.sm-obt__b > span { display: inline-flex; align-items: center; gap: 2px; margin: 0 10px 4px 0; white-space: nowrap; }
+.sm-obt__b > span.is-hit { outline: 2px solid var(--red); border-radius: 4px; padding: 1px 3px; }
+.sm-obt__b i { font-style: normal; font-family: var(--num); color: var(--tx-2); margin-left: 4px; }
+.sm-obt__b b { font-family: var(--num); margin-left: 4px; }
+.sm-obt__r { white-space: nowrap; }
+.sm-obt__d, .sm-obt__run { text-align: right; font-family: var(--num); white-space: nowrap; font-weight: 700; }

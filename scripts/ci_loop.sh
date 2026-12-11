@@ -23,6 +23,9 @@ while [ "$(date +%s)" -lt "$END" ]; do
       python -u scripts/fetch_history.py || echo 'fetch_history 失敗（次の回に再挑戦）'
       NEW_HIST=1
       python -u scripts/fetch_weather.py || echo '水面気象の取得に失敗（次の日に再挑戦）'
+      python -u scripts/fetch_session.py || echo '開催の時間帯の取得に失敗'
+      python -u scripts/fetch_tide.py || echo '潮位表の取得に失敗'
+      python -u scripts/tide_stats.py || echo '潮の1着率の計算に失敗'
     fi
     # 全場のレースが終わったら、明日の出走表を取っておく（取れるまで。空のファイルや、出走表がまだの場があれば取り直す）
     TMR=$(date -d tomorrow +%Y%m%d)

@@ -1477,3 +1477,12 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 }
 .sm-obt__rl { display: none; font-weight: 400; color: var(--tx-3); }
 @media (max-width: 600px) { .sm-obt__rl { display: inline; } }
+.tide { margin-top: 10px; padding: 10px 14px; background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r); }
+.tide__h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.tide__h > b { color: #0b6e99; }
+.tide__svg { display: block; width: 100%; height: 44px; margin: 6px 0 2px; color: #0b6e99; }
+.tide__now { stroke: var(--red); stroke-width: 2; stroke-dasharray: 3 2; }
+.tide__ev { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--tx-2); }
+.tide__r { margin: 6px 0 0; font-size: 12.5px; }
+.tide__r.is-up b { color: var(--red); } .tide__r.is-down b { color: #2a62c9; }
+.tide__src { display: block; margin-top: 4px; font-size: 10.5px; color: var(--tx-3); }

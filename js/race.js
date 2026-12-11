@@ -265,6 +265,7 @@ window.WAKE_READY.then((first) => {
     const [top, rest] = renderBody(v, r, boats).split('<!--AD-->');
     $('#rc-body').innerHTML = top;
     $('#rc-body2').innerHTML = rest || '';
+    if (window.GTIDE) GTIDE.fill($('#tide-card'), v.id, date, r.deadline);
     tick();
   }
 
@@ -309,7 +310,7 @@ window.WAKE_READY.then((first) => {
       <div><span>風</span><b>${wx.wind != null ? `${wx.windRel ? `<em class="wrel wrel--${{ '追い風': 'tail', '向かい風': 'head' }[wx.windRel] || 'side'}">${wx.windRel}</em>` : ''}${wx.wind}m` : '—'}</b></div>
       <div><span>波高</span><b>${wx.wave != null ? wx.wave + 'cm' : '—'}</b></div>
       <div><span>気温 / 水温</span><b>${wx.temp != null ? `${wx.temp}℃ / ${wx.waterTemp}℃` : '—'}</b></div></div>
-      ${wx.windAngle != null ? waterCard(wx, v.name) : ''}`;
+      ${wx.windAngle != null ? waterCard(wx, v.name) : ''}<div id="tide-card"></div>`;
     const result = r.result && r.result.canceled
       ? '<div class="result result--cancel"><span class="result__l">レース中止</span><span class="result__note">舟券は返還されます</span></div>'
       : r.result ? `<div class="result"><span class="result__l">結果${window.GTAG && GTAG.isKado(`${date}-${v.id}-${r.no}`) ? '<span class="result__kado" title="レース映像で、3コースの艇がダッシュに引いたことを確認">3角</span>' : ''}</span>

@@ -7,6 +7,10 @@
   ・展示タイム1位の艇の1着率
   ・コース別の平均ST
   ・当地で成績のいい選手
+  ・風（追い風・向かい風×強さ）と波の高さ別のイン逃げ率（data/wx）
+  ・潮の満ち引き別のイン逃げ率（海水・汽水の場、data/tide_stats.json）
+  ・ガチイク侍のこの場での成績（data/samurai）
+  ・今日の開催（data/today.json を読んで表示）、よくある質問（構造化データつき）
   ・GACHIIKUの見立て（データから組み立てる解説文）
 
   python3 scripts/build_venues.py _site
@@ -27,6 +31,76 @@ VEN = {1: '桐生', 2: '戸田', 3: '江戸川', 4: '平和島', 5: '多摩川',
        20: '若松', 21: '芦屋', 22: '福岡', 23: '唐津', 24: '大村'}
 KIM = ['逃げ', '差し', 'まくり', 'まくり差し', '抜き', '恵まれ']
 POINT = {1: 10, 2: 8, 3: 6, 4: 4, 5: 2, 6: 1}
+# コース図の上での北の向き（公式の is-direction から。場ごとに固定）。風向（どこから吹くか）を追い風・向かい風に直すのに使う
+NORTH = {1: 292.5, 2: 337.5, 3: 67.5, 4: 90.0, 5: 180.0, 6: 270.0, 7: 225.0, 8: 180.0, 9: 157.5, 10: 292.5, 11: 270.0, 12: 270.0,
+         13: 202.5, 14: 315.0, 15: 135.0, 16: 270.0, 17: 225.0, 18: 135.0, 19: 225.0, 20: 202.5, 21: 0.0, 22: 22.5, 23: 247.5, 24: 45.0}
+D8 = {'北': 0, '北東': 45, '東': 90, '南東': 135, '南': 180, '南西': 225, '西': 270, '北西': 315}
+WIND_KEYS = ['無風', '追い風 1〜3m', '追い風 4m以上', '向かい風 1〜3m', '向かい風 4m以上', '横風 1〜3m', '横風 4m以上']
+WAVE_KEYS = ['〜3cm', '4〜7cm', '8cm以上']
+TIDE_WORD = ['干潮ごろ・下げ潮', '干潮ごろ・上げ潮', '中くらい・下げ潮', '中くらい・上げ潮', '満潮ごろ・下げ潮', '満潮ごろ・上げ潮']
+
+
+def wind_key(jcd, wx):
+    """[天候, 風向, 風速, 波高] → 風の区分"""
+    if not wx or wx[2] is None:
+        return None
+    if wx[2] == 0 or wx[1] not in D8:
+        return '無風'
+    ts = (NORTH[jcd] + D8[wx[1]] + 180) % 360   # コース図の上で風が吹いていく向き
+    r = (ts - 90) % 360
+    df = min(r, 360 - r)
+    rel = '追い風' if df <= 45 else '向かい風' if df >= 135 else '横風'
+    return f'{rel} {"1〜3m" if wx[2] <= 3 else "4m以上"}'
+
+
+def wave_key(wx):
+    if not wx or wx[3] is None:
+        return None
+    return WAVE_KEYS[0 if wx[3] <= 3 else 1 if wx[3] <= 7 else 2]
+
+
+def load_wx():
+    W = {}
+    for f in sorted((ROOT / 'data' / 'wx').glob('*.json')):
+        try:
+            W.update(json.loads(f.read_text(encoding='utf-8')))
+        except Exception:
+            pass
+    return W
+
+
+def samurai_stats():
+    """ガチイク侍のこの場での成績 {場: {...}}（data/samurai の全日）"""
+    S = defaultdict(lambda: {'n': 0, 'hon': 0, 'pl': 0, 'hit': 0, 'bet': 0, 'ret': 0})
+    days = []
+    for f in sorted((ROOT / 'data' / 'samurai').glob('2*.json')):
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+        except Exception:
+            continue
+        days.append(f.name[:8])
+        for x in d.get('races', []):
+            res = x.get('res')
+            if not res or not x.get('c'):
+                continue
+            a = S[x['j']]
+            a['n'] += 1
+            a['hon'] += int(res.split('-')[0]) == x['c'][0]
+            if x.get('bets'):
+                spent = sum(b[1] for b in x['bets']) - (x.get('refund') or 0)
+                if spent > 0:
+                    a['pl'] += 1
+                    a['bet'] += spent
+                    a['ret'] += x.get('ret') or 0
+                    a['hit'] += (x.get('ret') or 0) > 0
+    return S, (days[0], days[-1]) if days else None
+
+
+def tide_stats():
+    try:
+        return json.loads((ROOT / 'data' / 'tide_stats.json').read_text(encoding='utf-8')).get('venues', {})
+    except Exception:
+        return {}
 e = lambda t: html.escape(str(t))  # noqa: E731
 
 
@@ -37,8 +111,10 @@ def collect():
     last = files[-1].name[:8]
     lo = (date(int(last[:4]), int(last[4:6]), int(last[6:])) - timedelta(days=365)).strftime('%Y%m%d')
     V = defaultdict(lambda: {'races': 0, 'c': [[0, 0, 0, 0, 0.0, 0] for _ in range(6)], 'kim': defaultdict(int),
-                             'part': [[0, 0] for _ in range(3)], 'ex1': [0, 0], 'rac': defaultdict(lambda: [0, 0, 0])})
+                             'part': [[0, 0] for _ in range(3)], 'ex1': [0, 0], 'rac': defaultdict(lambda: [0, 0, 0]),
+                             'wd': defaultdict(lambda: [0, 0]), 'wv': defaultdict(lambda: [0, 0])})
     names = {}
+    W = load_wx()
     for f in files:
         d = f.name[:8]
         if d < lo:
@@ -57,6 +133,11 @@ def collect():
                 part = 0 if r['r'] <= 4 else 1 if r['r'] <= 8 else 2
                 x['part'][part][0] += 1
                 x['part'][part][1] += 1 if win and win[2] == 1 else 0
+                wx = W.get(d, {}).get(str(v['jcd']), {}).get(str(r['r']))
+                for key, box in ((wind_key(v['jcd'], wx), x['wd']), (wave_key(wx), x['wv'])):
+                    if key:
+                        box[key][0] += 1
+                        box[key][1] += 1 if win and win[2] == 1 else 0
                 exs = [e_ for e_ in es if len(e_) > 7 and e_[7]]
                 if len(exs) == 6 and win:
                     best = min(e_[7] for e_ in exs)
@@ -102,6 +183,8 @@ def build(out, racers, css_v="1"):
     in1 = {j: rate(x['c'][0][1], x['c'][0][0]) for j, x in V.items()}
     rank_in = {j: i + 1 for i, j in enumerate(sorted(in1, key=lambda j: -in1[j]))}
     out.joinpath('v').mkdir(parents=True, exist_ok=True)
+    SAM, sam_span = samurai_stats()
+    TID = tide_stats()
     urls = []
     cards = []
     for j in sorted(V):
@@ -141,14 +224,86 @@ def build(out, racers, css_v="1"):
             hi = ['前半（1〜4R）', '中盤（5〜8R）', '後半（9〜12R）'][parts.index(max(parts))]
             t.append(f'時間帯ではイン逃げ率が{hi}に高く（{max(parts):.1f}%）、レース番組や水面の変化で傾向が変わります。')
         t.append(f'展示タイム1位の艇の1着率は{ex1:.1f}%。{"展示の伸びがそのまま結果に出やすく、展示タイムは重視したい場です。" if ex1 >= 30 else "展示タイムだけでは決まりにくく、コースとスタートの比重が大きい場です。"}')
+        # ---- 風・波・潮
+        base1 = r1[0]
+        wrows, wbest = [], None
+        for k in WIND_KEYS:
+            n_, w_ = x['wd'].get(k, [0, 0])
+            if n_ >= 80:
+                rr = rate(w_, n_)
+                wrows.append((k, n_, rr))
+                if k != '無風' and (wbest is None or abs(rr - base1) > abs(wbest[2] - base1)):
+                    wbest = (k, n_, rr)
+        vrows = [(k, x['wv'][k][0], rate(x['wv'][k][1], x['wv'][k][0])) for k in WAVE_KEYS if x['wv'].get(k, [0])[0] >= 80]
+        tv = TID.get(str(j))
+        trows = []
+        if tv and tv['all'][0]:
+            tbase = rate(tv['all'][1], tv['all'][0])
+            trows = [(TIDE_WORD[b], tv['b'][b][0], rate(tv['b'][b][1], tv['b'][b][0])) for b in range(6) if tv['b'][b][0] >= 300]
+        if wbest and abs(wbest[2] - base1) >= 3:
+            t.append(f'風では「{wbest[0]}」のときのイン逃げ率が{wbest[2]:.1f}%と、ふだんより{abs(wbest[2] - base1):.1f}ポイント{"高く" if wbest[2] > base1 else "低く"}なります。')
+        tmax = max(trows, key=lambda q: q[2]) if trows else None
+        tmin = min(trows, key=lambda q: q[2]) if trows else None
+        if tmax and tmax[2] - tmin[2] >= 4:
+            t.append(f'潮の満ち引きでも差が出て（2022年以降）、{tmax[0]}は1コース1着率{tmax[2]:.1f}%、{tmin[0]}は{tmin[2]:.1f}%です。')
+        sm = SAM.get(j)
+        # ---- よくある質問
+        faq = [(f'{name}競艇場はインが強いですか？',
+                f'直近1年の{name}の1コース1着率は{r1[0]:.1f}%で、全国平均（{natr1[0]:.1f}%）より{abs(d1):.1f}ポイント{"高く" if d1 >= 0 else "低く"}、24場の中で{rank_in[j]}番目です。'),
+               (f'{name}で1コース以外に狙い目のコースは？',
+                f'2〜6コースでは{out_best + 1}コースの1着率が{r1[out_best]:.1f}%で、全国平均との差が一番大きいコースです（{dd:+.1f}ポイント）。逃げ以外の決まり手は「{k2[0]}」が{k2[1]:.1f}%で最多です。')]
+        if wbest:
+            faq.append((f'{name}は風の影響を受けますか？',
+                        f'{name}の1コース1着率はふだん{base1:.1f}%ですが、「{wbest[0]}」のときは{wbest[2]:.1f}%（{wbest[1]:,}レース）です。' + ''.join(f'{k}は{q:.1f}%、' for k, _, q in wrows if k in ('無風', '追い風 4m以上', '向かい風 4m以上') and k != wbest[0]).rstrip('、') + '。'))
+        if tmax:
+            faq.append((f'{name}は潮の満ち引きで傾向が変わりますか？',
+                        f'気象庁の潮位表の推算値と結果を合わせると、{name}の1コース1着率は{tmax[0]}で{tmax[2]:.1f}%、{tmin[0]}で{tmin[2]:.1f}%です（2022年以降）。'))
+        faq.append((f'{name}では展示タイムは当てになりますか？',
+                    f'{name}で展示タイム1位の艇の1着率は{ex1:.1f}%です（{x["ex1"][0]:,}レース）。'))
+        ld = {'@context': 'https://schema.org', '@graph': [
+            {'@type': 'BreadcrumbList', 'itemListElement': [
+                {'@type': 'ListItem', 'position': 1, 'name': 'トップ', 'item': BASE},
+                {'@type': 'ListItem', 'position': 2, 'name': '場の傾向', 'item': f'{BASE}v/index.html'},
+                {'@type': 'ListItem', 'position': 3, 'name': f'{name}競艇場の傾向', 'item': f'{BASE}v/{j}.html'}]},
+            {'@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a_}} for q, a_ in faq]}]}
+        ldj = json.dumps(ld, ensure_ascii=False).replace('</', '<\\/')
+
+        def rtbl(rows_, head, b0=None):
+            b0 = base1 if b0 is None else b0
+            return (f'<div class="rp-tbl-wrap"><table class="rp-tbl sp-tbl vp-tbl vp-tbl--c"><thead><tr><th>{head}</th><th>レース</th><th>1コース1着率</th><th>ふだんとの差</th></tr></thead><tbody>'
+                    + ''.join(f'<tr><th>{k}</th><td>{n_:,}</td><td><b>{q:.1f}%</b></td><td class="{"is-up" if q - b0 >= 2 else "is-down" if q - b0 <= -2 else ""}">{q - b0:+.1f}</td></tr>' for k, n_, q in rows_)
+                    + '</tbody></table></div>')
+        wsec = (f'<section class="card sp-sec"><h2 class="card__h">風と波で変わるイン逃げ率 <small>直近1年・{name}のふだんは{base1:.1f}%</small></h2>'
+                + (rtbl(wrows, '風') if wrows else '') + (rtbl(vrows, '波の高さ') if vrows else '')
+                + '<p class="sp-ana__note">風はスタートの向き（1マークへ向かう方向）に対して。風速・波高は公式の競走成績の記録です。</p></section>') if wrows else ''
+        tsec = ''
+        if trows:
+            tbl = rtbl(trows, '潮', tbase)
+            tsec = (f'<section class="card sp-sec"><h2 class="card__h">潮の満ち引きで変わるイン逃げ率 <small>2022年〜・{name}のふだんは{tbase:.1f}%</small></h2>{tbl}'
+                    f'<p class="sp-ana__note">締切時刻の潮位を、気象庁の潮位表（推算値）の近くの検潮所から求めて分けています。出走表の「潮」カードで、そのレースの潮が見られます。</p></section>')
+        ssec = ''
+        if sm and sm['n'] >= 10 and sam_span:
+            a0, a1 = sam_span
+            ssec = (f'<section class="card sp-sec"><h2 class="card__h">ガチイク侍の{name}での成績 <small>{int(a0[4:6])}/{int(a0[6:])}〜{int(a1[4:6])}/{int(a1[6:])}</small></h2>'
+                    f'<ul class="vp-parts"><li><span>予想したレース</span><b>{sm["n"]}R</b></li><li><span>本命が1着</span><b>{rate(sm["hon"], sm["n"]):.1f}%</b></li>'
+                    + (f'<li><span>3連単を買ったレース</span><b>{sm["pl"]}R（的中{sm["hit"]}）</b></li><li><span>回収率</span><b>{rate(sm["ret"], sm["bet"]):.1f}%</b></li>' if sm['pl'] else '')
+                    + '</ul><p class="sp-ana__note">AI予想「ガチイク侍」の買い目と結果は<a href="../samurai.html">侍の収支</a>で毎日すべて公開しています。</p></section>')
+        fsec = ('<section class="card sp-sec vp-faq"><h2 class="card__h">よくある質問</h2>'
+                + ''.join(f'<details><summary>{e(q)}</summary><p>{e(a_)}</p></details>' for q, a_ in faq) + '</section>')
+        today = (f'<section class="card sp-sec vp-today" id="vp-today" hidden></section>'
+                 f'<script>fetch("../data/today.json",{{cache:"no-store"}}).then(r=>r.json()).then(t=>{{const v=t.venues.find(x=>x.id==={j}&&x.open);if(!v)return;'
+                 f'const n=v.races.find(r=>!r.result);const hm=m=>Math.floor(m/60)+":"+String(m%60).padStart(2,"0");const el=document.getElementById("vp-today");'
+                 f'const d=t.date;el.innerHTML=`<h2 class="card__h">今日の{name} <small>${{+d.slice(4,6)}}/${{+d.slice(6)}}・${{v.day||""}}</small></h2><p class="vp-today__t">${{v.title}}</p>`'
+                 f'+(n?`<a class="sp-cta" href="../race.html?j={j}&r=${{n.no}}">次は${{n.no}}R（締切${{hm(n.deadline)}}）の出走表を見る →</a>`:`<a class="sp-cta" href="../race.html?j={j}">今日の結果を見る →</a>`);el.hidden=false}}).catch(()=>{{}})</script>')
         # ---- HTML
         rows = ''.join(f'<tr><th><span class="ln ln-{i + 1}">{i + 1}</span></th><td>{c[i][0]:,}</td><td><b>{r1[i]:.1f}%</b><small>{r1[i] - natr1[i]:+.1f}</small></td>'
                        f'<td>{r2[i]:.1f}%<small>{r2[i] - natr2[i]:+.1f}</small></td><td>{r3[i]:.1f}%</td><td>{"" if st[i] is None else f"{st[i]:.2f}"}</td></tr>' for i in range(6))
         krow = ''.join(f'<li><span>{k}</span><i style="width:{v:.1f}%"></i><b>{v:.1f}%</b></li>' for k, v in kim)
         prow = ''.join(f'<li><span>{l}</span><b>{v:.1f}%</b></li>' for l, v in zip(['前半 1〜4R', '中盤 5〜8R', '後半 9〜12R'], parts))
         trow = ''.join(f'<li><a href="../r/{no}.html">{e(racers.get(no, no))}</a><small>{v[0]}走・1着{v[2]}回・平均{p:.2f}点</small></li>' for p, no, v in top)
-        title = f'{name}競艇場の傾向・コース別データ・イン逃げ率｜GACHIIKU'
-        desc = f'{name}の直近1年のコース別1着率（1コース{r1[0]:.1f}%・全国{rank_in[j]}位）、決まり手の内訳、時間帯別のイン逃げ率、当地で強い選手をGACHIIKUが独自に集計・分析。'
+        title = f'{name}競艇の傾向と予想データ（イン逃げ率・風・{"潮・" if trows else ""}強い選手）｜GACHIIKU'
+        desc = (f'ボートレース{name}の予想に使えるデータ。直近1年の1コース1着率{r1[0]:.1f}%（全国{rank_in[j]}位）、決まり手、'
+                f'風{"・潮の満ち引き" if trows else ""}でのイン逃げ率の変化、当地で強い選手、AI予想の成績をGACHIIKUが独自に集計。')
         url = f'{BASE}v/{j}.html'
         others = ''.join(f'<a href="{k}.html" class="{"is-on" if k == j else ""}">{VEN[k]}</a>' for k in sorted(V) if V[k]['races'] >= 300)
         page = f'''<!doctype html>
@@ -166,6 +321,11 @@ def build(out, racers, css_v="1"):
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/style.css?v={css_v}">
+  <meta property="og:title" content="{e(title)}">
+  <meta property="og:description" content="{e(desc)}">
+  <meta property="og:url" content="{url}">
+  <meta property="og:image" content="{BASE}ogp.png">
+  <script type="application/ld+json">{ldj}</script>
 </head>
 <body>
   <header class="hdr"><div class="hdr__inner">
@@ -174,15 +334,20 @@ def build(out, racers, css_v="1"):
   </div></header>
   <main class="sp vp">
     <nav class="sp-crumb" aria-label="パンくず"><a href="../index.html">トップ</a> › <a href="index.html">場の傾向</a> › {name}</nav>
-    <h1 class="sp-h1">{name}競艇場の傾向<small>直近1年 {span[0][:4]}/{int(span[0][4:6])}/{int(span[0][6:])}〜{span[1][:4]}/{int(span[1][4:6])}/{int(span[1][6:])}・{x["races"]:,}レース</small></h1>
+    <h1 class="sp-h1">{name}競艇場の傾向と予想データ<small>直近1年 {span[0][:4]}/{int(span[0][4:6])}/{int(span[0][6:])}〜{span[1][:4]}/{int(span[1][4:6])}/{int(span[1][6:])}・{x["races"]:,}レース</small></h1>
     <section class="card sp-sec sp-ana"><h2 class="card__h">GACHIIKUの見立て：{name}はどんな場？</h2><p>{"".join(t)}</p>
       <p class="sp-ana__note">公式の競走成績をGACHIIKUが独自に集計・分析した内容です。数字は日々の結果で更新されます。</p></section>
+    {today}
     <section class="card sp-sec"><h2 class="card__h">コース別の成績 <small>小さい数字は全国平均との差（ポイント）</small></h2>
       <div class="rp-tbl-wrap"><table class="rp-tbl sp-tbl vp-tbl"><thead><tr><th>コース</th><th>出走</th><th>1着率</th><th>2連対率</th><th>3連対率</th><th>平均ST</th></tr></thead><tbody>{rows}</tbody></table></div></section>
     <section class="card sp-sec"><h2 class="card__h">1着の決まり手</h2><ul class="vp-bars">{krow}</ul></section>
     <section class="card sp-sec"><h2 class="card__h">時間帯別のイン逃げ率 <small>1コースの1着率</small></h2><ul class="vp-parts">{prow}</ul>
       <p class="sp-ana__note">展示タイム1位の艇の1着率：{ex1:.1f}%（{x["ex1"][0]:,}レース）</p></section>
+    {wsec}
+    {tsec}
+    {ssec}
     {f'<section class="card sp-sec"><h2 class="card__h">{name}で成績のいい選手 <small>直近1年・20走以上・1走あたりの平均点（1着10点〜6着1点）</small></h2><ul class="vp-top">{trow}</ul></section>' if trow else ''}
+    {fsec}
     <a class="sp-cta" href="../race.html?j={j}">{name}の今日の出走表を見る →</a>
     <section class="card sp-sec"><h2 class="card__h">ほかの場の傾向</h2><div class="sp-peers">{others}</div></section>
   </main>

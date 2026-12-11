@@ -1486,3 +1486,10 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .tide__r { margin: 6px 0 0; font-size: 12.5px; }
 .tide__r.is-up b { color: var(--red); } .tide__r.is-down b { color: #2a62c9; }
 .tide__src { display: block; margin-top: 4px; font-size: 10.5px; color: var(--tx-3); }
+.vp-tbl--c td.is-up { color: var(--red); font-weight: 700; } .vp-tbl--c td.is-down { color: #2a62c9; font-weight: 700; }
+.vp-tbl--c + .vp-tbl--c, .rp-tbl-wrap + .rp-tbl-wrap { margin-top: 10px; }
+.vp-tbl--c th { white-space: nowrap; text-align: left; }
+.vp-faq details { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.vp-faq summary { font-weight: 700; cursor: pointer; }
+.vp-faq details p { margin: 8px 0 0; font-size: 14px; line-height: 1.7; }
+.vp-today__t { margin: 0 0 10px; font-weight: 700; }

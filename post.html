@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>今日の投稿文｜GACHIIKU 管理</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=20261211e">
+</head>
+<body>
+  <header class="hdr"><div class="hdr__inner">
+    <a class="logo" href="index.html" aria-label="GACHIIKU トップ"><span class="logo__mark">G</span><span class="logo__txt">GACHIIKU<small>Xの投稿文</small></span></a>
+  </div></header>
+  <main class="sp ps">
+    <h1 class="sp-h1">今日の投稿文<small>サイトのデータから自動で作ります。直してからコピー、または「Xで開く」</small></h1>
+    <div class="ps-bar"><select id="ps-date"></select><button id="ps-reload" class="ps-btn">更新</button></div>
+    <p class="ps-tip">おすすめの流れ：朝に①、的中したらすぐ②、昼に④、最終レースの後に③。1日3〜5本。<br>穴勝負は締切2分前に決まるので、予告ではなく「的中速報」で出します。</p>
+    <div id="ps-list"></div>
+  </main>
+  <script>
+  (function () {
+    const BASE = 'https://gachiikuboat.com/';
+    const TAG = '#ボートレース #競艇予想';
+    const $ = (s) => document.querySelector(s);
+    const yen = (n) => Number(n).toLocaleString('ja-JP');
+    const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + yen(Math.abs(n)) + '円';
+    const md = (d) => `${+d.slice(4, 6)}/${+d.slice(6)}`;
+    const hm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+    const jst = () => { const t = new Date(Date.now() + 9 * 3600e3); return t.toISOString().slice(0, 10).replace(/-/g, ''); };
+    const shift = (d, k) => { const t = new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6) + k)); return t.toISOString().slice(0, 10).replace(/-/g, ''); };
+    const get = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const TIDE = ['干潮ごろ・下げ潮', '干潮ごろ・上げ潮', '中くらい・下げ潮', '中くらい・上げ潮', '満潮ごろ・下げ潮', '満潮ごろ・上げ潮'];
+
+    // X の文字数（日本語などは2、URLは23）
+    function xlen(s) {
+      let n = 0;
+      s.replace(/https?:\/\/\S+/g, () => { n += 23; return ''; }).replace(/[\s\S]/gu, (c) => { const k = c.codePointAt(0); n += (k <= 0x10ff || (k >= 0x2000 && k <= 0x200d) || (k >= 0x2010 && k <= 0x201f) || (k >= 0x2032 && k <= 0x2037)) ? 1 : 2; return ''; });
+      return n;
+    }
+
+    function card(kind, title, when, text) {
+      return `<section class="card ps-card"><div class="ps-h"><span class="ps-k ps-k--${kind}">${kind}</span><b>${title}</b><small>${when}</small></div>
+        <textarea rows="7">${text.replace(/</g, '&lt;')}</textarea>
+        <div class="ps-f"><span class="ps-n"></span><button class="ps-btn" data-copy>コピー</button><a class="ps-btn ps-btn--x" target="_blank" rel="noopener">Xで開く</a></div></section>`;
+    }
+
+    async function render() {
+      const d = $('#ps-date').value;
+      const [sam, prev, today, ts] = await Promise.all([get(`data/samurai/${d}.json`), get(`data/samurai/${shift(d, -1)}.json`), get('data/today.json'), get('data/tide_stats.json')]);
+      const out = [];
+      const tv = today && today.date === d ? today.venues.filter((v) => v.open) : [];
+      // ① 朝の告知
+      {
+        const po = prev && prev.odds, ps = prev && prev.sum;
+        const lines = [`【${md(d)} 今日のボートレース】`, tv.length ? `開催は${tv.length}場${tv.length <= 6 ? `（${tv.map((v) => v.name).join('・')}）` : ''}` : '',
+          'AI予想「ガチイク侍」の自信レースと穴勝負を、サイトで全部公開します。'];
+        if (po && po.n) lines.push(`昨日の穴勝負：${po.n}R 回収率${po.roi}%（${sg(po.diff)}）`);
+        else if (ps && ps.pl) lines.push(`昨日の自信レース：${ps.pl}R 回収率${ps.roi}%`);
+        lines.push(TAG, `${BASE}samurai.html`);
+        out.push(card('①', '朝の告知', '朝 8〜9時', lines.filter(Boolean).join('\n')));
+      }
+      // ② 的中速報（穴勝負が当たったレース）
+      const hits = sam ? sam.races.filter((x) => x.ob && x.ob.ret > 0).sort((a, b) => b.ob.ret - a.ob.ret) : [];
+      hits.forEach((x) => {
+        const b = x.ob.bets.find((q) => q[0] === x.res) || [];
+        const spent = x.ob.bets.reduce((s, q) => s + q[1], 0);
+        out.push(card('②', `的中速報 ${x.v}${x.r}R`, `${hm(x.dl)}締切・すぐ`, [
+          '⚔️ ガチイク侍の穴勝負、的中',
+          `${x.v}${x.r}R 3連単 ${x.res}${b[2] ? `（${b[2]}倍）` : ''}`,
+          `${yen(spent)}円 → ${yen(x.ob.ret)}円`,
+          '買い目と理由は締切前にサイトで公開していました',
+          `#ボートレース${x.v} #競艇予想`,
+          `${BASE}race.html?d=${d}&j=${x.j}&r=${x.r}`].join('\n')));
+      });
+      if (!hits.length) out.push('<p class="ps-none">② 的中速報：この日の穴勝負の的中はまだありません。</p>');
+      // ③ 1日の収支
+      if (sam && sam.sum) {
+        const s = sam.sum, o = sam.odds || {};
+        const done = sam.races.filter((x) => x.res).length, all = sam.races.length;
+        out.push(card('③', '1日の収支', done < all ? `途中（${done}/${all}R 終了）` : '全レース終了', [
+          `【${md(d)} ガチイク侍の収支】`,
+          s.pl ? `自信レース ${s.pl}R：回収率${s.roi}%（${sg(s.diff)}）` : '',
+          o.n ? `穴勝負 ${o.n}R：回収率${o.roi}%（${sg(o.diff)}）` : '',
+          o.best || s.best ? `最高払戻 ${yen(Math.max(o.best || 0, s.best || 0))}円` : '',
+          (o.diff || 0) + (s.diff || 0) < 0 ? '負けた日も、買い目と結果を全部公開しています👇' : '買い目と結果は全部公開しています👇',
+          TAG, `${BASE}samurai.html`].filter(Boolean).join('\n')));
+      }
+      // ④ データ小ネタ（今日開催の潮の場から、潮で差が大きい順）
+      if (ts) {
+        const vs = (tv.length ? tv : Object.keys(ts.venues).map((j) => ({ id: +j, name: '' }))).map((v) => {
+          const x = ts.venues[String(v.id)];
+          if (!x) return null;
+          const rs = x.b.map((q, i) => [i, q[0], q[0] ? q[1] / q[0] * 100 : 0]).filter((q) => q[1] >= 300);
+          if (rs.length < 4) return null;
+          const hi = rs.reduce((a, b) => (b[2] > a[2] ? b : a)), lo = rs.reduce((a, b) => (b[2] < a[2] ? b : a));
+          return { v, hi, lo, gap: hi[2] - lo[2] };
+        }).filter((q) => q && q.name !== '' && q.gap >= 4).sort((a, b) => b.gap - a.gap).slice(0, 3);
+        vs.forEach((q) => out.push(card('④', `データ小ネタ ${q.v.name}`, '昼 12〜13時', [
+          `🌊 ${q.v.name}は潮の満ち引きで1コースの強さが変わる`,
+          `${TIDE[q.hi[0]]}：1コース1着 ${q.hi[2].toFixed(1)}%`,
+          `${TIDE[q.lo[0]]}：${q.lo[2].toFixed(1)}%`,
+          `差は${q.gap.toFixed(1)}ポイント（2022年〜・GACHIIKU調べ）`,
+          `今日の${q.v.name}は出走表の「潮」カードでチェック👇`,
+          `#ボートレース${q.v.name}`,
+          `${BASE}v/${q.v.id}.html`].join('\n'))));
+      }
+      $('#ps-list').innerHTML = out.join('');
+      document.querySelectorAll('.ps-card').forEach(upd);
+    }
+
+    function upd(c) {
+      const t = c.querySelector('textarea').value, n = xlen(t);
+      const el = c.querySelector('.ps-n');
+      el.textContent = `${n} / 280`;
+      el.classList.toggle('is-over', n > 280);
+      c.querySelector('.ps-btn--x').href = 'https://x.com/intent/post?text=' + encodeURIComponent(t);
+    }
+    document.addEventListener('input', (e) => { const c = e.target.closest('.ps-card'); if (c) upd(c); });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-copy]');
+      if (!b) return;
+      navigator.clipboard.writeText(b.closest('.ps-card').querySelector('textarea').value).then(() => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = 'コピー'; }, 1500); });
+    });
+
+    get('data/samurai/index.json').then((ix) => {
+      const days = (ix && (ix.days || ix)) || [];
+      const list = (Array.isArray(days) ? days.map((x) => (typeof x === 'string' ? x : x.date)) : []).filter(Boolean);
+      const t = jst();
+      if (!list.includes(t)) list.unshift(t);
+      list.sort().reverse();
+      $('#ps-date').innerHTML = list.slice(0, 30).map((d) => `<option value="${d}">${md(d)}</option>`).join('');
+      render();
+    });
+    $('#ps-date').addEventListener('change', render);
+    $('#ps-reload').addEventListener('click', render);
+  })();
+  </script>
+</body>
+</html>

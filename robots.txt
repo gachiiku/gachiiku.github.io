@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /admin.html
 Disallow: /tag.html
+Disallow: /post.html
 
 Sitemap: https://gachiikuboat.com/sitemap.xml

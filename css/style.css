@@ -1493,3 +1493,18 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .vp-faq summary { font-weight: 700; cursor: pointer; }
 .vp-faq details p { margin: 8px 0 0; font-size: 14px; line-height: 1.7; }
 .vp-today__t { margin: 0 0 10px; font-weight: 700; }
+.ps-bar { display: flex; gap: 8px; margin-bottom: 8px; }
+.ps-bar select { font-size: 15px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--bg); }
+.ps-tip { font-size: 13px; color: var(--tx-2); margin: 0 0 12px; line-height: 1.7; }
+.ps-card { margin-bottom: 12px; padding: 12px 14px; }
+.ps-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.ps-h small { color: var(--tx-3); font-size: 12px; }
+.ps-k { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 700; }
+.ps-k--② { background: var(--red); }
+.ps-card textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; line-height: 1.6; padding: 10px; border: 1px solid var(--line-2); border-radius: var(--r); resize: vertical; }
+.ps-f { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ps-n { margin-right: auto; font-family: var(--num); font-size: 13px; color: var(--tx-3); }
+.ps-n.is-over { color: var(--red); font-weight: 700; }
+.ps-btn { padding: 8px 14px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--bg); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: inherit; text-decoration: none; }
+.ps-btn--x { background: #000; color: #fff; border-color: #000; }
+.ps-none { font-size: 13px; color: var(--tx-3); margin: 0 0 12px; }

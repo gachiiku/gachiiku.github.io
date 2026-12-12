@@ -1524,3 +1524,14 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .cr-kuse li + li { border-top: 1px dashed var(--line); }
 .cr-kuse span { margin-right: 6px; white-space: nowrap; }
 .cr-kuse small { color: var(--tx-3); }
+/* 幅の狭いスマホ（iPhone SEなど 〜359px）: ヘッダーの時計がはみ出して横に揺れるので、時計は隠す（次の締切カウントダウンは残す） */
+@media (max-width: 359px) {
+  .hdr__inner { padding-left: 12px; padding-right: 12px; }
+  .hdr__next + .hdr__clock { display: none; }
+}
+/* 説明文（集計期間・機歴の説明）は折り返す */
+.rp-span { white-space: normal; }
+@media (max-width: 359px) {
+  .rp-ctbl td { font-size: 12.5px; padding-left: 1px; padding-right: 1px; letter-spacing: -.02em; }
+  .rp-ctbl thead th:first-child, .rp-ctbl tbody th { width: 70px; padding: 6px 4px; }
+}

@@ -118,8 +118,10 @@
       if (!res.ok) throw new Error('not found');
       const stats = sres && sres.ok ? await sres.json() : null;
       if (+no !== curNo) rpTab = 'top';
+      if (wantCourse) { rpTab = 'course'; ropt.course = String(wantCourse); }
       curNo = +no;
       renderRacer(await res.json(), stats);
+      if (wantCourse && $('#rp-crs')) { const bd = $('#rp-body'); bd.scrollTop += $('#rp-crs').getBoundingClientRect().top - bd.getBoundingClientRect().top - 8; wantCourse = 0; return; }
     } catch (e) {
       $('#rp-body').innerHTML = `<p class="empty">登番 ${no} の選手データが見つかりません。</p>`;
     }
@@ -151,7 +153,7 @@
     return notes.length ? notes : ['目立った特徴はありません'];
   }
 
-  let rpTab = 'top', curNo = 0;
+  let rpTab = 'top', curNo = 0, wantCourse = 0; // wantCourse: 出走表から「そのコース」で開いたとき
   function renderRacer(r, s) {
     const ev = r.eval || {};
     const total = meta ? meta.active : null;
@@ -312,7 +314,7 @@
       </tbody></table></div>
       <p class="rp-def">安定率＝そのコースの平均STから±0.03以内　抜出率＝内側の艇より0.05以上早い　出遅率＝内側の艇（1コースは2コース）より0.05以上遅い</p></div>`;
 
-    return spanNote(s) + `<div class="rp-stack">${kimCard(s)}${loseCard(s)}${window.GTAG ? GTAG.card(curNo, ropt.tp, seg('tp', GTAG.PERIODS)) : ''}${courseRaces(s)}${rate}${st}${mae}</div>`;
+    return spanNote(s) + `<div class="rp-stack">${courseRaces(s)}${kimCard(s)}${loseCard(s)}${window.GTAG ? GTAG.card(curNo, ropt.tp, seg('tp', GTAG.PERIODS)) : ''}${rate}${st}${mae}</div>`;
   }
 
   // コースを選ぶと、そのコースで走った直近1年のレースを一覧（結果・映像つき）
@@ -332,7 +334,18 @@
         <td class="cr-o">${order ? `<span class="cr-tri">${String(order).split('').map((l) => `<i class="ln ln-${l} ${+l === lane ? 'is-me' : ''}">${l}</i>`).join('')}</span>` : ''}${typeof pos === 'string' ? `<small class="cr-x">${pos}</small>` : order ? '' : '—'}</td>
         <td class="cr-k">${pos === 1 ? `<span class="k-gain">${kim}</span>` : kim ? `<span class="k-lose">${kim}</span>` : ''}</td>
         <td><button class="vbtn vbtn--sm" data-video="${jcd}-${d}-${r}" aria-label="映像">▶</button></td></tr>`).join('');
-    return `<div class="card"><h4 class="card__h">コース別のレース <small>直近1年・結果と映像</small>${tabs}</h4>
+    // このコースの癖（直近1年）: 決まり手の勝ち方・負け方、ST、出遅れ、2コース握り・3カドなどの癖
+    const K = s.kimt.all['1y'][c - 1];
+    const kl = c === 1 ? [['逃げ', 'k-gain'], ['差され', 'k-lose'], ['捲られ', 'k-lose'], ['捲られ差し', 'k-lose']]
+      : [['1コースに逃げられ', 'k-lose'], ['差し', 'k-gain'], ['捲り', 'k-gain'], ['捲り差し', 'k-gain']];
+    const P1 = s.period['直近1年'][c - 1], SA = s.sta[c - 1];
+    const kuse = [];
+    if (K && K[0]) kuse.push(kl.map(([l, cl], i) => `<span class="${cl}">${l} ${pct(K[i + 1])}%</span>`).join(' ') + `<small>（${K[0]}走${K[0] < 10 ? '・少' : ''}）</small>`);
+    if (P1 && P1.n && P1.st != null) kuse.push(`平均ST ${st2(P1.st)}${P1.strank != null ? `（ST順 ${P1.strank.toFixed(1)}位）` : ''}${SA && SA.late != null ? `・出遅れ率 ${pct(SA.late)}%` : ''}`);
+    if (window.GTAG) GTAG.marks(curNo, c).forEach(([l, t]) => kuse.push(`<b>${l}</b> ${t}`));
+    const kuseHtml = kuse.length ? `<ul class="cr-kuse">${kuse.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
+    return `<div class="card" id="rp-crs"><h4 class="card__h">コース別のレースと癖 <small>直近1年・結果と映像</small>${tabs}</h4>
+      ${kuseHtml}
       <p class="cr-sum"><span>${c}コース <b>${rows.length}</b>走</span><span>1着率 <b>${rate(1)}</b>%</span><span>2連対率 <b>${rate(2)}</b>%</span><span>3連対率 <b>${rate(3)}</b>%</span></p>
       ${rows.length ? `<div class="rp-tbl-wrap cr-wrap"><table class="rp-tbl mo-tbl cr-tbl"><thead><tr><th>日付</th><th>レース</th><th>枠</th><th>ST</th><th>3連単</th><th>決まり手</th><th>映像</th></tr></thead>
       <tbody>${list}</tbody></table></div>` : '<p class="empty">このコースで走ったレースはありません</p>'}
@@ -427,8 +440,8 @@
   // ---------- 画面遷移（URLの #r/登番 で選手ページを開く） ----------
   let lastHash = '', cameIn = false; // cameIn: このページ内のリンクから選手ページを開いたか
   function route() {
-    const m = location.hash.match(/^#r\/(\d{4})$/);
-    if (m) openRacer(m[1]);
+    const m = location.hash.match(/^#r\/(\d{4})(?:\/c([1-6]))?$/);
+    if (m) { wantCourse = m[2] ? +m[2] : 0; openRacer(m[1]); }
     else {
       if ($('#racer').classList.contains('is-open')) closeRacer();
       if (location.hash) lastHash = location.hash;

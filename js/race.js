@@ -463,7 +463,7 @@ window.WAKE_READY.then((first) => {
     const head = `<thead><tr><th>${exMoved ? (order() === 'course' ? '進入' : '枠') : '枠'}</th>${boats.map(({ b }) => `<th>${exMoved ? `<small class="th-c ${inC(b) !== b.lane ? 'is-moved' : ''}">${inC(b)}コース</small>` : ''}<span class="ln ln-${b.lane}">${b.lane}</span></th>`).join('')}</tr></thead>`;
     const table = ordSeg + `<div class="rc-scroll"><table class="rc-tbl">${head}
       <tbody>
-        ${row('選手', ({ b, p, s }) => `<a class="rc-name" href="#r/${b.no}"><b>${b.name}</b><small>${b.no}${p ? `・${p.grad}期` : ''}</small></a>${markHtml(b, s)}`, 'rc-who')}
+        ${row('選手', ({ b, p, s }) => `<a class="rc-name" href="#r/${b.no}/c${inC(b)}" title="${inC(b)}コースのレースと癖を見る"><b>${b.name}</b><small>${b.no}${p ? `・${p.grad}期` : ''}</small></a>${markHtml(b, s)}`, 'rc-who')}
         ${row('級別<br><small>年齢・支部</small>', ({ b, p }) => `<span class="cls cls-${b.cls}">${b.cls}</span><small>${b.age}歳・${b.branch}</small>`)}
         ${row('体重', ({ b }) => `${b.weight ?? '—'}<small>kg</small>`)}
         ${row('F / L', ({ b }) => `<span class="${b.f ? 'is-warn' : ''}">F${b.f || 0}</span> / L${b.l || 0}`)}
@@ -536,8 +536,9 @@ window.WAKE_READY.then((first) => {
     $('#mo-title').textContent = `${VN[jcd]} ${m}号機`;
     $('#mo-meta').textContent = 'モーター機歴';
     $('#mo-body').innerHTML = '<p class="empty">読み込み中…</p>';
-    const [d, cm] = await Promise.all([getJSON(`data/motors/${jcd}/${m}.json`), getJSON(`data/cmt/${jcd}.json`)]);
+    const [d, cm, dl] = await Promise.all([getJSON(`data/motors/${jcd}/${m}.json`), getJSON(`data/cmt/${jcd}.json`), daysList()]);
     if (!d) { $('#mo-body').innerHTML = '<p class="empty">このモーターの機歴はまだありません。</p>'; return; }
+    daySet = dl || new Set();
     $('#mo-body').innerHTML = motorBody(d, cm);
     $('#mo-body').scrollTop = 0;
   }
@@ -556,6 +557,11 @@ window.WAKE_READY.then((first) => {
     return `<div class="mo-cmt"><h5>選手コメント <small>${esc(cm.source || '')}より</small></h5><ul>${list.map(([dt, x]) =>
       `<li><span>${+dt.slice(4, 6)}/${+dt.slice(6)}</span><p>「${esc(x.c)}」${x.m ? `<small>場のモーター評価 ${esc(x.m)}</small>` : ''}</p></li>`).join('')}</ul></div>`;
   }
+  // 出走表が見られる日（保存してある日と、今日）
+  let daysP = null;
+  const daysList = () => (daysP = daysP || getJSON('data/days.json').then((x) => new Set((x && x.dates) || [])));
+  let daySet = new Set();
+  const raceHref = (j, dt, rr) => (!q.get('d') && dt === date ? `race.html?j=${j}&r=${rr}` : daySet.has(dt) ? `race.html?d=${dt}&j=${j}&r=${rr}` : null);
   function motorBody(d, cm) {
     const A = d.summary.all, M1 = d.summary.m1;
     const e = mev[`${d.jcd}-${d.motor}`];
@@ -576,14 +582,14 @@ window.WAKE_READY.then((first) => {
       <p class="mo-who"><a href="players.html#r/${s.no}">${s.name || s.no}</a> <small>${s.no}${s.cls ? '・' + s.cls : ''}</small></p>
       ${serComments(cm, s)}
       <div class="rp-tbl-wrap"><table class="rp-tbl mo-tbl"><thead><tr><th>日付</th><th>R</th><th>レース</th><th>枠</th><th>進入</th><th>ST</th><th>展示</th><th>着</th><th>映像</th></tr></thead>
-      <tbody>${s.runs.map(([dt, rr, nm, ln, c, st, pos, ex, exr]) => `<tr class="${pos === 1 ? 'is-win' : ''}">
-        <td>${+dt.slice(4, 6)}/${+dt.slice(6)}</td><td>${rr}R</td><td class="mo-rn">${nm}</td>
+      <tbody>${s.runs.map(([dt, rr, nm, ln, c, st, pos, ex, exr]) => { const h = raceHref(d.jcd, dt, rr); return `<tr class="${pos === 1 ? 'is-win' : ''}">
+        <td>${+dt.slice(4, 6)}/${+dt.slice(6)}</td><td>${h ? `<a class="mo-go" href="${h}">${rr}R</a>` : `${rr}R`}</td><td class="mo-rn">${h ? `<a href="${h}">${nm}</a>` : nm}</td>
         <td><span class="ln ln-${ln}">${ln}</span></td><td>${c || '—'}</td>
         <td>${st == null ? '—' : st < 0 ? 'F' + st2(-st) : st2(st)}</td>
         <td>${ex ? ex.toFixed(2) : '—'}<small>${exr ? exr + '位' : ''}</small></td>
         <td>${typeof pos === "number" ? `<span class="pos pos--${pos}">${pos}</span>` : `<span class="pos pos--x">${posS(pos)}</span>`}</td>
-        <td><button class="vbtn vbtn--sm" data-video="${d.jcd}-${dt}-${rr}" aria-label="映像">▶</button></td></tr>`).join('')}</tbody></table></div></div>`).join('');
-    return `${evalHtml}<p class="rp-span">使用開始 ${ymdS(d.start)} 〜 ${ymdS(d.last)} の全出走（${d.series.length}節）。${cm ? '選手コメントは場の公式サイトが出しているものを、GACHIIKUが2026/11/21から毎日残しています。' : ''}▶を押すと公式（BOATCAST）の映像が別のタブで開きます。貢献P＝そのモーターで取った得点と、乗った選手のふだんの勝率との差（プラスほど選手の実力以上に走っている）。</p>
+        <td><button class="vbtn vbtn--sm" data-video="${d.jcd}-${dt}-${rr}" aria-label="映像">▶</button></td></tr>`; }).join('')}</tbody></table></div></div>`).join('');
+    return `${evalHtml}<p class="rp-span">使用開始 ${ymdS(d.start)} 〜 ${ymdS(d.last)} の全出走（${d.series.length}節）。${cm ? '選手コメントは場の公式サイトが出しているものを、GACHIIKUが2026/11/21から毎日残しています。' : ''}R・レース名を押すとそのレースの出走表へ（GACHIIKUが出走表を残している2026/11/13以降）。▶を押すと公式（BOATCAST）の映像が別のタブで開きます。貢献P＝そのモーターで取った得点と、乗った選手のふだんの勝率との差（プラスほど選手の実力以上に走っている）。</p>
       <div class="mo-sums">${card('使用開始から', A)}${card('直近1ヶ月', M1)}</div>${ser || '<p class="empty">出走記録がありません</p>'}`;
   }
   function routeMotor() {

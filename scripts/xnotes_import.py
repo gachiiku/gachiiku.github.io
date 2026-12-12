@@ -31,7 +31,8 @@ COLS = ['name', 'no', 'venue', 'course', 'theme', 'quote', 'read', 'author', 'da
 
 
 def nz(s):
-    return unicodedata.normalize('NFKC', s or '').replace(' ', '').replace('　', '').replace('\n', '')
+    s = unicodedata.normalize('NFKC', s or '').replace(' ', '').replace('　', '').replace('\n', '')
+    return s.translate(str.maketrans('邉邊髙﨑濵', '辺辺高崎浜'))  # 異体字はそろえて比べる
 
 
 def parse(text):
@@ -87,7 +88,10 @@ def card(d):
     return _arch[d]
 
 
-def match(r):
+def match(r, post=''):
+    """苗字 → {登番: 名前}。同じ苗字が複数いたら、投稿の「〇R」でそのレースの艇に絞る"""
+    m = re.search(r'(\d{1,2})R', nz(post)[:30])
+    rno = int(m.group(1)) if m else None
     d0 = date.fromisoformat(r['date'][:10])
     for k in (0, -1, 1, -2):
         a = card((d0 + timedelta(days=k)).strftime('%Y%m%d'))
@@ -101,6 +105,13 @@ def match(r):
                 for b in rc['boats']:
                     if nz(b['name']).startswith(nz(r['name'])):
                         hits[b['no']] = b['name']
+        if len(hits) > 1 and rno:
+            for v in a['venues']:
+                if r['venue'] and v['name'] != r['venue']:
+                    continue
+                inrace = {b['no'] for rc in v.get('races', []) if rc['no'] == rno for b in rc['boats']}
+                if inrace & set(hits):
+                    hits = {k: n for k, n in hits.items() if k in inrace}
         if hits:
             return hits
     return {}
@@ -113,6 +124,7 @@ def main():
         kb = json.loads(OUT.read_text(encoding='utf-8'))
     except Exception:
         kb = {'items': [], 'oembed': {}}
+    kb['items'] = [x for x in kb['items'] if x['登録番号']]   # 紐づかなかったものは入れ直す
     seen = {(x['url'], x['racer_name'], x['quote']) for x in kb['items']}
     add = 0
     for r in rows:
@@ -120,7 +132,7 @@ def main():
         post = o.get('text', '')
         if not r['venue']:
             r['venue'] = next((v for v in VEN if v in post[:20]), '')
-        hits = match(r)
+        hits = match(r, post)
         no = int(r['no']) if r['no'].isdigit() else (list(hits)[0] if len(hits) == 1 else None)
         name = hits.get(no, r['name']) if no else r['name']
         key = (r['url'], name, r['quote'])

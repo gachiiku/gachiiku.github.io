@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import samurai_model as SM  # noqa: E402
 import samurai_wx as WXM  # noqa: E402
+import samurai_notes as SN  # noqa: E402
 from samurai_state import State, hist_files, d8, ymd, HIST  # noqa: E402
 
 # キャッシュ（pickle）を、スクリプトとして実行しても import しても同じ名前で読めるように
@@ -616,6 +617,7 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
                  'P': [[round(a, 3) for a in v3] for v3 in SM.pos_probs([b['lane'] for b in boats], tri).values()],
                  'nm': [b['name'] for b in r['boats']],
                  'why': reasons(boats, X1, A, model, r['boats'], boats[0].get('_ven') or {}, adj),
+                 'nt': [SN.for_boat(b['no'], b['c'], day) for b in boats],   # 見立てメモ（確率には入れていない）
                  'adj': [[describe_adj(adj, b)[0], describe_adj(adj, b)[1], describe_adj(adj, b)[2], describe_adj(adj, b)[3]] for b in boats],
                  'tri': [['-'.join(map(str, k)), round(q, 4)] for k, q in tri[:12]],
                  'bets': [['-'.join(map(str, k)), y] + ([o] if o else []) for k, y, o in mb],

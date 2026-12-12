@@ -120,6 +120,8 @@
       <span class="ai-bar"><i style="width:${(x.p[i] * 100).toFixed(1)}%"></i></span><b>${(x.p[i] * 100).toFixed(1)}%</b></li>`;
     }).join('');
     const why = idx.slice(0, 4).filter((i) => x.why[i] && x.why[i].length).map((i) => `<li><span class="ln ln-${i + 1}">${i + 1}</span><div>${x.why[i].map(([s, t]) => `<span class="ai-why ${s === '+' ? 'is-up' : 'is-down'}">${s === '+' ? '▲' : '▼'} ${esc(t)}</span>`).join('')}</div></li>`).join('');
+    // 見立てメモ：予想家の見立て（Xの投稿を言い換えたもの）とリプレイ実測。侍の確率には入れていない
+    const ntl = (x.nt || []).map((l, i) => (l && l.length ? `<li><span class="ln ln-${i + 1}">${i + 1}</span><div>${l.map(([s, t, src]) => `<span class="ai-why ai-nt ${s === '+' ? 'is-up' : s === '-' ? 'is-down' : ''}">${s === '+' ? '▲' : s === '-' ? '▼' : '◆'} ${esc(t)}<small>${esc(src)}</small></span>`).join('')}</div></li>` : '')).join('');
     const hitKey = result && result.order ? result.order.slice(0, 3).join('-') : null;
     const bets = x.bets.map(([k, y, o]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}${o ? `<small>${o}倍→${(Math.floor(y / 100) * o * 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}円</small>` : ''}<b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('');
     const rv = x.rev;
@@ -142,6 +144,7 @@
           : '<p class="ai-ob__skip">見送り：侍の見立てとオッズを比べて、期待値1.2以上の組がありませんでした。</p>'}</div>`
         : (!result ? '<p class="ai-ob__skip">オッズ勝負：締切の8分前ごろにオッズを見て、買うか見送るかを決めます。</p>' : '')}
       ${why ? `<h5 class="rp-sub">侍の読み <small>▲上げた理由・▼下げた理由</small></h5><ul class="ai-whys">${why}</ul>` : ''}
+      ${ntl ? `<h5 class="rp-sub">侍の見立てメモ <small>予想家の見立て・リプレイ実測（確率にはまだ入れていません）</small></h5><ul class="ai-whys">${ntl}</ul>` : ''}
       ${rev}
       <a class="ai-ledger" href="samurai.html?d=${esc(x.date || '')}">侍のこの日の収支・反省会を見る ›</a>
       <p class="rp-def">場のコース別の傾向、選手のコース別成績・ST・決まり手の癖（1コースの負け方×攻める艇の勝ち方）、勝率・モーター・展示タイム、そしてレースが終わるたびの答え合わせ（モーターと選手が侍の見込みより何点上・下で走っているか）から、1着・2着・3着を別々に計算します。重みは2023〜2026年6月の約19万レースで学習。学習に使っていない${V2.n.toLocaleString()}レース（2026/7〜12/3）で、3連単の上位10点に入る割合 ${V2.top10}%（旧侍 ${V2.top10Old}%）。買い目は確率の合計が55%に届くまで（5〜24点）、5,000円を確率に比例して配ります。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>

@@ -566,6 +566,46 @@ def odds_part(tri, rec, res):
     return out
 
 
+# ---------------------------------------------------------------- アナ姫（大穴）
+# 締切前のオッズが50倍以上の組だけを、1点200円・最大5点で買う。1点でも当たれば、そのレースは必ず投資の10倍（回収率1000%）以上になる。
+# 選び方: 侍の確率とオッズの売れ方（市場の確率）を 侍0.6・市場0.4 で混ぜ、期待値（混ぜた確率×オッズ）が1.3以上の組を高い順に。
+# 12/4〜12/12 のオッズがある約1,170レースで試した成績: 920レースで買い14回的中、回収率63.9%（大穴は当たりが少なく、ぶれがとても大きい）。
+ANA = {'alpha': 0.6, 'ev': 1.3, 'minodds': 50, 'max': 5, 'unit': 200}
+
+
+def ana_part(tri, rec, res):
+    src = 'pre' if rec and rec.get('pre') else None
+    if not src:
+        return {'src': None, 'bets': []}
+    od = {k: v for k, v in zip(TRI, rec[src]) if v}
+    if len(od) < 60:
+        return {'src': src, 't': rec.get('t'), 'bets': []}
+    p = dict(tri)
+    inv = {k: 1 / v for k, v in od.items()}
+    s_ = sum(inv.values())
+    q = {k: v / s_ for k, v in inv.items()}
+    mix = {k: (max(p.get(k, 0), 1e-6) ** ANA['alpha']) * (q[k] ** (1 - ANA['alpha'])) for k in od}
+    ms = sum(mix.values())
+    cand = sorted(((mix[k] / ms * o, k, o) for k, o in od.items() if o >= ANA['minodds']), key=lambda t: -t[0])
+    pick = [t for t in cand[:ANA['max']] if t[0] >= ANA['ev']]
+    out = {'src': src, 't': rec.get('t'),
+           'bets': [['-'.join(map(str, k)), ANA['unit'], o, round(e, 2), round(p.get(k, 0), 4), round(q[k], 4)] for e, k, o in pick]}
+    if res and res.get('order') and res.get('payout'):
+        r, ref = settle([(k, y) for k, y, *_ in out['bets']], res) if out['bets'] else (0, 0)
+        out.update({'ret': r, 'refund': ref})
+    return out
+
+
+def ana_sum(fin):
+    xs = [x['an'] for x in fin if x.get('an') and x['an'].get('src') and 'ret' in x['an']]
+    played = [o for o in xs if o['bets']]
+    bet = sum(sum(b[1] for b in o['bets']) - o['refund'] for o in played)
+    ret = sum(o['ret'] for o in played)
+    return {'n': len(played), 'skip': len(xs) - len(played), 'hit': sum(1 for o in played if o['ret']),
+            'bet': bet, 'ret': ret, 'diff': ret - bet, 'roi': round(ret / bet * 100, 1) if bet else 0,
+            'best': max((o['ret'] for o in played), default=0)}
+
+
 def odds_sum(fin):
     xs = [x['ob'] for x in fin if x.get('ob') and x['ob'].get('src') and 'ret' in x['ob']]
     played = [o for o in xs if o['bets']]
@@ -623,14 +663,15 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
                  'bets': [['-'.join(map(str, k)), y] + ([o] if o else []) for k, y, o in mb],
                  'sk': sk, 'gm': gm, 'oat': (odds.get(key) or {}).get('t') if gm else None,
                  'eb': [round(eb[b['lane']], 2) for b in boats],
-                 'ob': odds_part(tri, odds.get(key), None)}
+                 'ob': odds_part(tri, odds.get(key), None),
+                 'an': ana_part(tri, odds.get(key), None)}
         if res and res.get('order') and res.get('payout'):
-            ob = x.get('ob') or {}
-            if ob.get('src') and 'ret' not in ob:
-                if ob['bets']:
-                    ob['ret'], ob['refund'] = settle([(k, y) for k, y, *_ in ob['bets']], res)
-                else:
-                    ob['ret'], ob['refund'] = 0, 0
+            for ob in (x.get('ob') or {}, x.get('an') or {}):
+                if ob.get('src') and 'ret' not in ob:
+                    if ob['bets']:
+                        ob['ret'], ob['refund'] = settle([(k, y) for k, y, *_ in ob['bets']], res)
+                    else:
+                        ob['ret'], ob['refund'] = 0, 0
             ret, refund = settle(bets, res)
             x.update({'res': '-'.join(map(str, res['order'][:3])), 'pay': res['payout'], 'ret': ret, 'refund': refund})
             before = {'m': {k: list(v) for k, v in adj['m'].items()}, 'r': {k: list(v) for k, v in adj['r'].items()}}
@@ -656,6 +697,7 @@ def day_ledger(data, ctx, model, base, prev=None, now_min=None):
                 'gami': sum(1 for x in fin if 0 < x['ret'] < sum(b[1] for b in x['bets']) - x['refund']),
                 'skip': sum(1 for x in fin if not x['bets'])},
         'odds': odds_sum(fin), 'oddsRule': ODDS,
+        'ana': ana_sum(fin), 'anaRule': ANA,
         'learn': day_learn(fin, adj, ctx),
     }
 
@@ -724,7 +766,7 @@ def write(s):
     for p in sorted(OUT.glob('2*.json')):
         try:
             d = json.loads(p.read_text(encoding='utf-8'))
-            idx.append({'date': d['date'], 'ver': d.get('ver', 1), **d['sum'], 'odds': d.get('odds')})
+            idx.append({'date': d['date'], 'ver': d.get('ver', 1), **d['sum'], 'odds': d.get('odds'), 'ana': d.get('ana')})
         except Exception:
             pass
     (OUT / 'index.json').write_text(json.dumps(idx, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

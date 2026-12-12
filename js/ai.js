@@ -339,29 +339,46 @@
     return lines.join('');
   }
 
-  // opt: { big: SG・G1開催か, motorAi: (b) => {de, iki, nobi}, exKado: 展示で3角だったか }
+  // opt: { big: SG・G1開催か, motorAi: (b) => {de, iki, nobi}, exKado: 展示で3角だったか, sam: 侍のこのレースの記録 }
+  // 買い目（v2）: 締切前のオッズ50倍以上の組から、侍の確率と市場の確率を混ぜた期待値1.3以上を最大5点・1点200円（サーバーの samurai.py で決める）
+  const ABT2 = { n: 920, hit: 14, roi: 63.9, days: 9, from: '12/4', to: '12/12', best: '204,380円（12/10 若松12R）' };
   function anaCard(boats, courseOf, result, opt = {}) {
     if (boats.length < 6) return '';
     const pr = predict(boats, courseOf);
     const x = ana(pr, opt);
+    const an = opt.sam && opt.sam.an;
     const hitKey = result && result.order ? result.order.join('-') : null;
-    const tri = x.a ? x.tri.map((t, i) => `<li class="${hitKey === t.k.join('-') ? 'is-hit' : ''}"><small>${i + 1}</small>${t.k.map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<b>${(t.p * 100).toFixed(1)}%</b>${hitKey === t.k.join('-') ? '<em>的中</em>' : ''}</li>`).join('') : '';
-    const res = x.a && hitKey ? `<p class="ai-res">結果 ${hitKey}：${x.tri.some((t) => t.k.join('-') === hitKey) ? '<b class="is-hit">穴的中！</b>' : result.order[0] === x.a.b.lane ? '<b>穴の艇が1着</b>（3連単は外れ）' : '外れ'}</p>` : '';
     const reasons = x.sc ? anaReasons(pr, x) : [];
     const why = reasons.length ? `<dl class="ana-why">${reasons.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '';
-    const body = x.a ? `<div class="ai-grid">
-        <div><h5 class="rp-sub">穴の艇</h5><div class="ana-pick"><span class="ln ln-${x.a.b.lane}">${x.a.b.lane}</span>
-          <div><b>${esc(x.a.b.name)}</b><small>${x.a.c}コース</small></div>
-          <dl><div><dt>アナ姫の1着確率</dt><dd>${(x.a.sp * 100).toFixed(1)}%</dd></div><div><dt>人気の目安</dt><dd>${(x.a.q * 100).toFixed(1)}%</dd></div><div><dt>差</dt><dd class="is-up">${(x.a.sp / x.a.q).toFixed(1)}倍</dd></div></dl></div>
-          <h5 class="rp-sub">展開の読み</h5>${why}</div>
-        <div><h5 class="rp-sub">3連単 穴5点 <small>${x.a.b.lane}号艇の1着から</small></h5><ol class="ai-tri">${tri}</ol>${res}</div>
-      </div>` : (why ? `<h5 class="rp-sub">展開の読み</h5>${why}` : '');
+    const bets = an && an.bets ? an.bets : [];
+    const spent = bets.reduce((t, b) => t + b[1], 0);
+    const minRet = bets.length ? Math.min(...bets.map((b) => b[2])) * bets[0][1] : 0;
+    let state, talk;
+    if (bets.length) {
+      state = ['大穴あり', 'is-ana'];
+      talk = `見つけましたわ！ 締切前のオッズが50倍以上の組から、わたくしの見立てで期待値の高い${bets.length}点ですの。1点200円、どれか1つでも当たれば${minRet.toLocaleString()}円以上、投資${spent.toLocaleString()}円の${Math.floor(minRet / spent * 100).toLocaleString()}%以上になりますわ。`;
+    } else if (an && an.src) {
+      state = ['見送り', 'is-futsu'];
+      talk = '50倍以上の組をすべて見ましたけれど、オッズに見合う組はありませんでしたわ。今回は見送りですの。';
+    } else if (!result) {
+      state = ['オッズ待ち', 'is-futsu'];
+      talk = '締切の8分前ごろにオッズを見て、50倍以上の大穴から選んで差し上げますわ。';
+    } else {
+      state = ['記録なし', 'is-futsu'];
+      talk = 'このレースは締切前のオッズが取れず、大穴の判断をしていませんわ。';
+    }
+    const ret = an && 'ret' in an ? an.ret : null;
+    const list = bets.length ? `<ol class="ai-bets">${bets.map(([k, y, o, e, p, q]) => `<li class="${hitKey === k ? 'is-hit' : ''}">${k.split('-').map((l) => `<span class="ln ln-${l}">${l}</span>`).join('<i>-</i>')}<small>${o}倍・期待値${e}<br>侍${pc(p)}・市場${pc(q)}</small><b>${y.toLocaleString()}円</b>${hitKey === k ? '<em>的中</em>' : ''}</li>`).join('')}</ol>
+      ${ret != null ? `<p class="ai-res">${ret ? `<b class="is-hit">大穴的中！</b> 払戻 ${ret.toLocaleString()}円 / 投資 ${spent.toLocaleString()}円（回収率 ${Math.round(ret / spent * 100).toLocaleString()}%）` : `外れ（-${spent.toLocaleString()}円）`}</p>` : ''}` : '';
+    const read = x.a ? `<p class="ana-read">展開で見ると、${x.a.b.lane}号艇 ${esc(x.a.b.name)}（${x.a.c}コース）が人気の目安より${(x.a.sp / x.a.q).toFixed(1)}倍走れると見ていますわ。</p>` : '';
     return `<div class="card ai ai--ana">
-      <h4 class="card__h">穴予想 <small>アナ姫が展開から穴を見つけて差し上げますわ</small><span class="ai-conf ${x.a ? 'is-ana' : 'is-futsu'}">${x.a ? '穴あり' : '見送り'}</span></h4>
+      <h4 class="card__h">穴予想 <small>アナ姫が50倍以上の大穴だけを狙いますわ</small><span class="ai-conf ${state[1]}">${state[0]}</span></h4>
       <div class="ai-head"><img class="ai-sam" src="img/anahime.svg?v=1" alt="アナ姫" width="96" height="96">
-        <div class="ai-say"><b>アナ姫</b><p>${anaTalk(pr, x)}</p></div></div>
-      ${body}
-      <p class="rp-def">機力や級だけでなく、選手の特徴から展開を読みます：1コースのイン逃げ率と負け方（差され・捲られ・捲られ差し）、2〜6コースの艇のそのコースでの決まり手、モーターの出足・伸び足（AI評価）、コース別の平均ST（F持ちは遅めに見る）、内の艇が捲ったときの外の捲り差し。展示の進入・3角・2コースの握り・チルトは「隊形」として読みに書きます（確率への効き目がまだ確かめられないため、確率には入れていません）。これを侍のAI予想に25%混ぜて「アナ姫の1着確率」とし、コースと全国勝率だけで見た「人気の目安」より${ANA.ratio}倍以上高く、${ANA.minP * 100}%以上ある艇を穴にします（オッズは見ていません）。過去${ABT.n}レース（${ABT.from}〜${ABT.to}）で試した成績：穴ありは${ABT.cover}レース、穴5点の的中 ${ABT.hit}%、平均配当 ${ABT.avg.toLocaleString()}円、5点ずつ買った場合の回収率 ${ABT.roi}%。数字は大きくぶれます。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
+        <div class="ai-say"><b>アナ姫</b><p>${talk}</p></div></div>
+      ${list ? `<h5 class="rp-sub">3連単 大穴 <small>締切前オッズ50倍以上・1点200円・最大5点</small></h5>${list}` : ''}
+      ${why || read ? `<h5 class="rp-sub">展開の読み</h5>${read}${why}` : ''}
+      <a class="ai-ledger" href="samurai.html#ana">アナ姫の収支を見る ›</a>
+      <p class="rp-def">締切の8分前ごろのオッズで、3連単120通りのうち<b>50倍以上の組だけ</b>を見ます。侍のAIの確率とオッズの売れ方（市場の確率）を混ぜ、「混ぜた確率×オッズ」（期待値）が1.3以上の組を高い順に最大5点、1点200円で買います。すべて50倍以上なので、1点でも当たればそのレースは投資の10倍（回収率1000%）以上です（締切までにオッズが下がると届かないことがあります）。ただし大穴は当たりがとても少なく、通算の回収率は1000%になりません：${ABT2.from}〜${ABT2.to}（${ABT2.days}日）で試すと、${ABT2.n}レースで買って的中${ABT2.hit}回、回収率${ABT2.roi}%、最高払戻 ${ABT2.best}。展開の読みは、1コースの負け方と各艇の決まり手・舟足・STから見た参考です。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
     </div>`;
   }
 

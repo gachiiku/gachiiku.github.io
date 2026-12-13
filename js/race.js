@@ -442,8 +442,8 @@ window.WAKE_READY.then((first) => {
     const KS = { 'まくり': '捲り', 'まくり差し': '捲り差し' };
     // SG・G1開催のときは、SG・G1のレースだけで数えた決まり手を使う
     const bigRace = v.grade === 'SG' || v.grade === 'G1';
-    const kimOf = (x) => (x.s && x.s.kimt ? x.s.kimt[bigRace ? 'big' : 'all']['1y'][cOf(x) - 1] : null);
-    const kimRows = KN.map(([l1, l2], i) => `<tr><th>${l1}<br><small>${l2}</small></th>${boats.map((x) => {
+    const kimOfSc = (sc) => (x) => (x.s && x.s.kimt && x.s.kimt[sc] ? x.s.kimt[sc]['1y'][cOf(x) - 1] : null);
+    const kimRowsOf = (kimOf) => KN.map(([l1, l2], i) => `<tr><th>${l1}<br><small>${l2}</small></th>${boats.map((x) => {
       const k = kimOf(x);
       const c1 = cOf(x) === 1;
       const lose = (c1 && i > 0) || (!c1 && i === 0);
@@ -455,6 +455,16 @@ window.WAKE_READY.then((first) => {
         const k = kimOf(x);
         return `<td class="${k && k[0] && k[0] < 10 ? 'is-few' : ''}">${k && k[0] ? `<b>${k[0]}</b><small>走${k[0] < 10 ? '・少' : ''}</small>` : '—'}</td>`;
       }).join('')}</tr>`;
+    const kimRows = kimRowsOf(kimOfSc(bigRace ? 'big' : 'all'));
+    // 一般戦でも、SG・G1のレースだけの勝ち筋・負け筋を出す（ドリーム戦・優勝戦の参考）
+    const bigK = boats.map((x) => { const k = kimOfSc('big')(x); return k && k[0] ? k : null; });
+    const bigP = boats.map((x) => { const a = x.s && x.s.period && x.s.period['SG・G1']; const c = a ? a[cOf(x) - 1] : null; return c && c.n ? c : null; });
+    const bigRows = !bigRace && bigK.some(Boolean)
+      ? kimRowsOf((x) => bigK[x.i]).replace(/<td class="">—<\/td>/g, '<td class="is-none"><small>このコースで<br>SG・G1なし</small></td>')
+        + row('1着率<br><small>SG・G1</small>', (x) => (bigP[x.i] ? num(bigP[x.i].r1, f1, best(bigP.map((a) => a && a.n >= 5 ? a.r1 : null))) : '—'))
+        + row('2着内率<br><small>SG・G1</small>', (x) => (bigP[x.i] ? num(bigP[x.i].r2, f1, best(bigP.map((a) => a && a.n >= 5 ? a.r2 : null))) : '—'))
+        + row('3着内率<br><small>SG・G1</small>', (x) => (bigP[x.i] ? num(bigP[x.i].r3, f1, best(bigP.map((a) => a && a.n >= 5 ? a.r3 : null))) : '—'))
+      : '';
 
     const ordSeg = exMoved ? `<div class="ord-seg"><span>出走表の並び</span><div class="seg seg--sm">
       <button data-order="course" class="${order() === 'course' ? 'is-on' : ''}">進入順（${src}）</button>
@@ -500,6 +510,7 @@ window.WAKE_READY.then((first) => {
         ${block(c1, true)}
         ${sec('勝ち筋・負け筋', `${bigRace ? 'SG・G1のレースだけ・' : ''}直近1年・${exMoved ? `${src}の進入コースで表示` : '枠なり進入のとき'}・％の下は回数／出走数（10走未満は少）`)}
         ${kimRows}
+        ${bigRows ? sec('SG・G1の勝ち筋・負け筋', `SG・G1のレースだけ・直近1年・${exMoved ? `${src}の進入コースで表示` : '枠なり進入のとき'}・ドリーム戦や優勝戦の参考に`) + bigRows : ''}
         ${window.GTAG && GTAG.has(boats.map(({ b }) => b.no)) ? sec('攻め方指標', '映像タグから集計・直近1年') + GTAG.DEFS.map(([k, name, cond, def, short]) =>
           row(`${short[0]}${GTAG.tip(def())}<br><small>${short[1]}</small>`, ({ b }) => GTAG.cell(b.no, k))).join('') : ''}
         ${sec(`当地コース別データ`, `${v.name}・直近5年${exMoved ? `・${src}の進入コースで表示` : ''}`)}
@@ -514,7 +525,7 @@ window.WAKE_READY.then((first) => {
     const hasStats = boats.some((x) => x.s);
     return (window.GAI && GAI.obBanner ? GAI.obBanner(samOf(v, r), r.result) : '') + table + result + exinCard(r) + '<!--AD-->' + cond + data2 + commentCard(v, r)
       + (window.GAI && !(r.result && r.result.canceled) ? GAI.card(boats, inC, r.result, samOf(v, r)) + GAI.anaCard(boats, inC, r.result, { big: v.grade === 'SG' || v.grade === 'G1', motorAi: (b) => aiOf(v.id, b.motorNo), exKado: !!r.exKado, sam: samOf(v, r) }) : '')
-      + `<p class="rc-note">赤字はそのレースの6艇で一番良い数字。選手名の下のマーク：<b>展示前</b>＝スタート展示で前づけした、<b>展示3角</b>＝スタート展示で3コースからダッシュに引いた、<b>進入変化</b>＝スタート展示でコースが変わったが前づけではない（新人が大外に出て、ずれた など）、<b>3角歴</b>＝3コースに入りそうで、過去に本番で3角をしたことがある（展示がスローでも本番で引くことがある）、<b>前</b>＝前づけしやすい（2〜6枠で枠より内に入る割合15%以上）、<b>チルト3</b>＝チルト+3度、<b>握</b>＝2コースに入りそうで2コース握り率50%以上、<b>3角</b>＝3コースに入りそうでダッシュに引く率（3カド率）40%以上、<b>変全</b>＝3コースに入りそうで変わり全速率50%以上（握・3角・変全は映像タグ・直近1年。入りそうなコースはその枠から一番多く入ったコース）。マークを押すと数字が出ます。<b>チルト3</b>は江戸川では出しません（チルトを上げるのが普通のため）。コース別データ・勝ち筋・負け筋は、枠番どおりのコース（スタート展示で進入が変わったら展示のコース）の成績です。SG・G1開催では勝ち筋・負け筋をSG・G1のレースだけで数えます${hasStats ? `（集計 ${boats.find((x) => x.s).s.histSpan.map((d) => `${d.slice(0, 4)}/${+d.slice(4, 6)}/${+d.slice(6)}`).join('〜')}）` : ''}。</p>`;
+      + `<p class="rc-note">赤字はそのレースの6艇で一番良い数字。選手名の下のマーク：<b>展示前</b>＝スタート展示で前づけした、<b>展示3角</b>＝スタート展示で3コースからダッシュに引いた、<b>進入変化</b>＝スタート展示でコースが変わったが前づけではない（新人が大外に出て、ずれた など）、<b>3角歴</b>＝3コースに入りそうで、過去に本番で3角をしたことがある（展示がスローでも本番で引くことがある）、<b>前</b>＝前づけしやすい（2〜6枠で枠より内に入る割合15%以上）、<b>チルト3</b>＝チルト+3度、<b>握</b>＝2コースに入りそうで2コース握り率50%以上、<b>3角</b>＝3コースに入りそうでダッシュに引く率（3カド率）40%以上、<b>変全</b>＝3コースに入りそうで変わり全速率50%以上（握・3角・変全は映像タグ・直近1年。入りそうなコースはその枠から一番多く入ったコース）。マークを押すと数字が出ます。<b>チルト3</b>は江戸川では出しません（チルトを上げるのが普通のため）。コース別データ・勝ち筋・負け筋は、枠番どおりのコース（スタート展示で進入が変わったら展示のコース）の成績です。SG・G1開催では勝ち筋・負け筋をSG・G1のレースだけで数えます。一般戦では、全レースの勝ち筋・負け筋の下に「SG・G1の勝ち筋・負け筋」も出します（SG・G1を走っていない選手は空欄）${hasStats ? `（集計 ${boats.find((x) => x.s).s.histSpan.map((d) => `${d.slice(0, 4)}/${+d.slice(4, 6)}/${+d.slice(6)}`).join('〜')}）` : ''}。</p>`;
   }
 
   // ---------- モーター機歴ページ（#m/番号） ----------

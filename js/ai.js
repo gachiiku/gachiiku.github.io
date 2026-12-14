@@ -340,8 +340,8 @@
   }
 
   // opt: { big: SG・G1開催か, motorAi: (b) => {de, iki, nobi}, exKado: 展示で3角だったか, sam: 侍のこのレースの記録 }
-  // 買い目（v2）: 締切前のオッズ50倍以上の組から、侍の確率と市場の確率を混ぜた期待値1.3以上を最大5点・1点200円（サーバーの samurai.py で決める）
-  const ABT2 = { n: 920, hit: 14, roi: 63.9, days: 9, from: '12/4', to: '12/12', best: '204,380円（12/10 若松12R）' };
+  // 買い目（v2）: 締切前のオッズ50倍以上の組から、侍の確率と市場の確率を混ぜた期待値1.3以上を最大10点。1レース5,000円を、どれが当たっても回収率800%以上になるように配分（サーバーの samurai.py で決める。12/14より前は最大5点・1点200円）
+  const ABT2 = { n: 920, hit: 23, roi: 96.1, days: 9, from: '12/4', to: '12/12', best: '415,440円（12/8 常滑6R）' };
   function anaCard(boats, courseOf, result, opt = {}) {
     if (boats.length < 6) return '';
     const pr = predict(boats, courseOf);
@@ -352,11 +352,11 @@
     const why = reasons.length ? `<dl class="ana-why">${reasons.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '';
     const bets = an && an.bets ? an.bets : [];
     const spent = bets.reduce((t, b) => t + b[1], 0);
-    const minRet = bets.length ? Math.min(...bets.map((b) => b[2])) * bets[0][1] : 0;
+    const minRet = bets.length ? Math.floor(Math.min(...bets.map((b) => b[2] * b[1]))) : 0;
     let state, talk;
     if (bets.length) {
       state = ['大穴あり', 'is-ana'];
-      talk = `見つけましたわ！ 締切前のオッズが50倍以上の組から、わたくしの見立てで期待値の高い${bets.length}点ですの。1点200円、どれか1つでも当たれば${minRet.toLocaleString()}円以上、投資${spent.toLocaleString()}円の${Math.floor(minRet / spent * 100).toLocaleString()}%以上になりますわ。`;
+      talk = `見つけましたわ！ 締切前のオッズが50倍以上の組から、わたくしの見立てで期待値の高い${bets.length}点ですの。${bets.length > 1 ? `${spent.toLocaleString()}円をオッズに合わせて配分しましたから、どれか1つでも当たれば` : `${spent.toLocaleString()}円を1点に入れましたから、当たれば`}${minRet.toLocaleString()}円以上、回収率${Math.floor(minRet / spent * 100).toLocaleString()}%以上になりますわ。`;
     } else if (an && an.src) {
       state = ['見送り', 'is-futsu'];
       talk = '50倍以上の組をすべて見ましたけれど、オッズに見合う組はありませんでしたわ。今回は見送りですの。';
@@ -375,10 +375,10 @@
       <h4 class="card__h">穴予想 <small>アナ姫が50倍以上の大穴だけを狙いますわ</small><span class="ai-conf ${state[1]}">${state[0]}</span></h4>
       <div class="ai-head"><img class="ai-sam" src="img/anahime.svg?v=1" alt="アナ姫" width="96" height="96">
         <div class="ai-say"><b>アナ姫</b><p>${talk}</p></div></div>
-      ${list ? `<h5 class="rp-sub">3連単 大穴 <small>締切前オッズ50倍以上・1点200円・最大5点</small></h5>${list}` : ''}
+      ${list ? `<h5 class="rp-sub">3連単 大穴 <small>締切前オッズ50倍以上・${spent.toLocaleString()}円を配分・どれが当たっても${Math.floor(minRet / spent * 100).toLocaleString()}%以上</small></h5>${list}` : ''}
       ${why || read ? `<h5 class="rp-sub">展開の読み</h5>${read}${why}` : ''}
       <a class="ai-ledger" href="samurai.html#ana">アナ姫の収支を見る ›</a>
-      <p class="rp-def">締切の8分前ごろのオッズで、3連単120通りのうち<b>50倍以上の組だけ</b>を見ます。侍のAIの確率とオッズの売れ方（市場の確率）を混ぜ、「混ぜた確率×オッズ」（期待値）が1.3以上の組を高い順に最大5点、1点200円で買います。すべて50倍以上なので、1点でも当たればそのレースは投資の10倍（回収率1000%）以上です（締切までにオッズが下がると届かないことがあります）。ただし大穴は当たりがとても少なく、通算の回収率は1000%になりません：${ABT2.from}〜${ABT2.to}（${ABT2.days}日）で試すと、${ABT2.n}レースで買って的中${ABT2.hit}回、回収率${ABT2.roi}%、最高払戻 ${ABT2.best}。展開の読みは、1コースの負け方と各艇の決まり手・舟足・STから見た参考です。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
+      <p class="rp-def">締切の8分前ごろのオッズで、3連単120通りのうち<b>50倍以上の組だけ</b>を見ます。侍のAIの確率とオッズの売れ方（市場の確率）を混ぜ、「混ぜた確率×オッズ」（期待値）が1.3以上の組を高い順に最大10点選び、1レース5,000円を「どれが当たっても払戻が4万円（回収率800%）以上」になるようにオッズに合わせて配分します（100円単位。高いオッズの組ほど少なく、低いオッズの組ほど多く買います。800%に届かない組は入れません）。締切までにオッズが下がると800%に届かないことがあります。ただし大穴は当たりがとても少なく、通算の回収率は800%になりません：${ABT2.from}〜${ABT2.to}（${ABT2.days}日）で試すと、${ABT2.n}レースで買って的中${ABT2.hit}回、回収率${ABT2.roi}%、最高払戻 ${ABT2.best}。展開の読みは、1コースの負け方と各艇の決まり手・舟足・STから見た参考です。当たりを約束するものではありません。舟券は20歳になってから、ご自身の判断で。</p>
     </div>`;
   }
 

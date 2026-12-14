@@ -570,7 +570,21 @@ def odds_part(tri, rec, res):
 # 締切前のオッズが50倍以上の組だけを、1点200円・最大5点で買う。1点でも当たれば、そのレースは必ず投資の10倍（回収率1000%）以上になる。
 # 選び方: 侍の確率とオッズの売れ方（市場の確率）を 侍0.6・市場0.4 で混ぜ、期待値（混ぜた確率×オッズ）が1.3以上の組を高い順に。
 # 12/4〜12/12 のオッズがある約1,170レースで試した成績: 920レースで買い14回的中、回収率63.9%（大穴は当たりが少なく、ぶれがとても大きい）。
-ANA = {'alpha': 0.6, 'ev': 1.3, 'minodds': 50, 'max': 5, 'unit': 200}
+# アナ姫: 締切前オッズ50倍以上・期待値1.3以上を最大10点。1レース5,000円を、どれが当たっても
+# 5,000円×8倍（回収率800%）以上になるように配分する（そのときのオッズで計算・100円単位）
+ANA = {'alpha': 0.6, 'ev': 1.3, 'minodds': 50, 'max': 10, 'budget': 5000, 'mult': 8}
+
+
+def ana_stakes(odds):
+    if not odds:
+        return None
+    need = [math.ceil(ANA['budget'] * ANA['mult'] / o / 100) * 100 for o in odds]
+    if sum(need) > ANA['budget']:
+        return None
+    while sum(need) + 100 <= ANA['budget']:  # 余りは払戻が一番少ない組に足して、払戻をそろえる
+        i = min(range(len(need)), key=lambda j: need[j] * odds[j])
+        need[i] += 100
+    return need
 
 
 def ana_part(tri, rec, res):
@@ -587,9 +601,15 @@ def ana_part(tri, rec, res):
     mix = {k: (max(p.get(k, 0), 1e-6) ** ANA['alpha']) * (q[k] ** (1 - ANA['alpha'])) for k in od}
     ms = sum(mix.values())
     cand = sorted(((mix[k] / ms * o, k, o) for k, o in od.items() if o >= ANA['minodds']), key=lambda t: -t[0])
-    pick = [t for t in cand[:ANA['max']] if t[0] >= ANA['ev']]
+    pick = []
+    for t in cand:
+        if t[0] < ANA['ev'] or len(pick) >= ANA['max']:
+            break
+        if ana_stakes([o for *_, o in pick + [t]]):
+            pick.append(t)
+    st = ana_stakes([o for *_, o in pick]) or []
     out = {'src': src, 't': rec.get('t'),
-           'bets': [['-'.join(map(str, k)), ANA['unit'], o, round(e, 2), round(p.get(k, 0), 4), round(q[k], 4)] for e, k, o in pick]}
+           'bets': [['-'.join(map(str, k)), y, o, round(e, 2), round(p.get(k, 0), 4), round(q[k], 4)] for (e, k, o), y in zip(pick, st)]}
     if res and res.get('order') and res.get('payout'):
         r, ref = settle([(k, y) for k, y, *_ in out['bets']], res) if out['bets'] else (0, 0)
         out.update({'ret': r, 'refund': ref})

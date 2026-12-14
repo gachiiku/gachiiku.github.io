@@ -572,7 +572,8 @@ def odds_part(tri, rec, res):
 # 12/4〜12/12 のオッズがある約1,170レースで試した成績: 920レースで買い14回的中、回収率63.9%（大穴は当たりが少なく、ぶれがとても大きい）。
 # アナ姫: 締切前オッズ50倍以上・期待値1.3以上を最大10点。1レース5,000円を、どれが当たっても
 # 5,000円×8倍（回収率800%）以上になるように配分する（そのときのオッズで計算・100円単位）
-ANA = {'alpha': 0.6, 'ev': 1.3, 'minodds': 50, 'max': 10, 'budget': 5000, 'mult': 8}
+# レース選定: 侍の確率で「買い目のどれかが当たる確率」が7%以上のレースだけ買う（12/15から）
+ANA = {'alpha': 0.6, 'ev': 1.3, 'minodds': 50, 'max': 10, 'budget': 5000, 'mult': 8, 'hitp': 0.07}
 
 
 def ana_stakes(odds):
@@ -607,8 +608,11 @@ def ana_part(tri, rec, res):
             break
         if ana_stakes([o for *_, o in pick + [t]]):
             pick.append(t)
+    hp = sum(p.get(k, 0) for _, k, _ in pick)
+    if hp < ANA['hitp']:
+        pick = []
     st = ana_stakes([o for *_, o in pick]) or []
-    out = {'src': src, 't': rec.get('t'),
+    out = {'src': src, 't': rec.get('t'), 'hp': round(hp, 4),
            'bets': [['-'.join(map(str, k)), y, o, round(e, 2), round(p.get(k, 0), 4), round(q[k], 4)] for (e, k, o), y in zip(pick, st)]}
     if res and res.get('order') and res.get('payout'):
         r, ref = settle([(k, y) for k, y, *_ in out['bets']], res) if out['bets'] else (0, 0)

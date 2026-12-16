@@ -1545,3 +1545,8 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .kw.is-cur { opacity: 1; }
 .kw.is-cur i { color: inherit; font-weight: 700; }
 .kw + .kw { border-top: 1px dotted rgba(0,0,0,.12); }
+
+/* アナ姫の買い目: オッズ・期待値の説明が長いので、1点の幅を広く取って重ならないように */
+.ai--ana .ai-bets { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.ai--ana .ai-bets li { min-width: 0; }
+.ai--ana .ai-bets small { font-size: 11px; line-height: 1.3; color: var(--tx-3); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; }

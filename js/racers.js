@@ -281,7 +281,7 @@
   }
 
   // ---------- コース別（期間別成績・ST・勝ち方/負け方・前づけ） ----------
-  const ropt = { metric: 'r1', scope: 'all', course: '1', tp: '1y' };
+  const ropt = { metric: 'r1', scope: 'all', course: '1', tp: '1y', kw: 'mae' };
   const seg = (key, items) => `<div class="seg seg--sm">${items.map(([v, l]) =>
     `<button data-ropt="${key}:${v}" class="${ropt[key] === v ? 'is-on' : ''}">${l}</button>`).join('')}</div>`;
   const C6 = [1, 2, 3, 4, 5, 6];
@@ -314,7 +314,7 @@
       </tbody></table></div>
       <p class="rp-def">安定率＝そのコースの平均STから±0.03以内　抜出率＝内側の艇より0.05以上早い　出遅率＝内側の艇（1コースは2コース）より0.05以上遅い</p></div>`;
 
-    return spanNote(s) + `<div class="rp-stack">${courseRaces(s)}${kimCard(s)}${loseCard(s)}${window.GTAG ? GTAG.card(curNo, ropt.tp, seg('tp', GTAG.PERIODS)) : ''}${rate}${st}${mae}</div>`;
+    return spanNote(s) + `<div class="rp-stack">${courseRaces(s)}${kimCard(s)}${kwCard(s)}${loseCard(s)}${window.GTAG ? GTAG.card(curNo, ropt.tp, seg('tp', GTAG.PERIODS)) : ''}${rate}${st}${mae}</div>`;
   }
 
   // コースを選ぶと、そのコースで走った直近1年のレースを一覧（結果・映像つき）
@@ -341,6 +341,13 @@
     const P1 = s.period['直近1年'][c - 1], SA = s.sta[c - 1];
     const kuse = [];
     if (K && K[0]) kuse.push(kl.map(([l, cl], i) => `<span class="${cl}">${l} ${pct(K[i + 1])}%</span>`).join(' ') + `<small>（${K[0]}走${K[0] < 10 ? '・少' : ''}）</small>`);
+    const KW = s.kimw ? { w: s.kimw.waku[c - 1], m: s.kimw.mae[c - 1] } : null;
+    if (KW && KW.m[0] && KW.w[0]) {
+      const li = c === 1 ? 4 : 1;  // 1コースは捲られ、2〜6コースは1着率で比べる
+      kuse.push(c === 1
+        ? `入り方別（3年）：枠なり 逃げ ${pct(KW.w[3])}%・捲られ ${pct(KW.w[5])}%（${KW.w[0]}走） ／ 前づけ 逃げ ${pct(KW.m[3])}%・捲られ ${pct(KW.m[5])}%（${KW.m[0]}走${KW.m[0] < 10 ? '・少' : ''}）`
+        : `入り方別（3年）：枠なり 1着率 ${pct(KW.w[li])}%（${KW.w[0]}走） ／ 前づけ 1着率 ${pct(KW.m[li])}%（${KW.m[0]}走${KW.m[0] < 10 ? '・少' : ''}）`);
+    }
     if (P1 && P1.n && P1.st != null) kuse.push(`平均ST ${st2(P1.st)}${P1.strank != null ? `（ST順 ${P1.strank.toFixed(1)}位）` : ''}${SA && SA.late != null ? `・出遅れ率 ${pct(SA.late)}%` : ''}`);
     if (window.GTAG) GTAG.marks(curNo, c).forEach(([l, t]) => kuse.push(`<b>${l}</b> ${t}`));
     const kuseHtml = kuse.length ? `<ul class="cr-kuse">${kuse.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
@@ -350,6 +357,29 @@
       ${rows.length ? `<div class="rp-tbl-wrap cr-wrap"><table class="rp-tbl mo-tbl cr-tbl"><thead><tr><th>日付</th><th>レース</th><th>枠</th><th>ST</th><th>3連単</th><th>決まり手</th><th>映像</th></tr></thead>
       <tbody>${list}</tbody></table></div>` : '<p class="empty">このコースで走ったレースはありません</p>'}
       <p class="rp-def">3連単は1着・2着・3着の艇番で、枠で囲んだのが自分の艇。決まり手は1着になった艇のもの（<b class="k-gain">青</b>＝自分の勝ち、<b class="k-lose">赤</b>＝負けたときの相手）。<span class="cr-kado">3角</span>＝レース映像で、3コースからダッシュに引いた（3カド）と確認したレース。</p></div>`;
+  }
+
+  // 入り方別（直近3年）: 同じコースを枠なりで入ったときと、前づけ・押し出されて入ったときを比べる
+  function kwCard(s) {
+    if (!s.kimw) return '';
+    const W = s.kimw, src = ropt.kw;
+    const L = { waku: '枠なり', mae: '前づけ', out: '外へ' };
+    const labels = [['逃げ', '逃し'], ['差され', '差し'], ['捲られ', '捲り'], ['捲られ差', '捲り差し']];
+    const cell = (c, j, isN) => {
+      const a = W[src][c - 1], w = W.waku[c - 1];
+      if (!a[0]) return '<td>—</td>';
+      const v = isN ? a[0] : pct(a[j]);
+      const cmp = src !== 'waku' && w[0] && !isN ? `<small>枠 ${pct(w[j])}</small>` : isN && src !== 'waku' ? `<small>枠 ${w[0]}</small>` : '';
+      return `<td class="${isN && a[0] < 10 ? 'is-few' : ''}"><b>${v}</b>${cmp}</td>`;
+    };
+    return `<div class="card"><h4 class="card__h">入り方別の勝ち筋・負け筋 <small>直近3年・同じコースでも入り方で分ける</small>${seg('kw', [['waku', '枠なり'], ['mae', '前づけ'], ['out', '外へ']])}</h4>
+      <div class="rp-tbl-wrap"><table class="rp-tbl rp-ctbl rp-kim">${cHead('')}<tbody>
+        <tr class="rp-kim__n"><th>出走数</th>${C6.map((c) => cell(c, 0, true)).join('')}</tr>
+        <tr><th>1着率</th>${C6.map((c) => cell(c, 1)).join('')}</tr>
+        <tr><th>2連対率</th>${C6.map((c) => cell(c, 2)).join('')}</tr>
+        ${labels.map(([l1, l2], i) => `<tr><th>${l1}<small>${l2}</small></th>${C6.map((c) => cell(c, i + 3)).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <p class="rp-def"><b>枠なり</b>＝枠番どおりのコース（1号艇が1コースなど）、<b>前づけ</b>＝外の枠から内のコースを取った（3号艇で1コースなど）、<b>外へ</b>＝内の枠から外のコースになった（前づけされて押し出された など）。いま「${L[src]}」を表示中。${src !== 'waku' ? '小さい「枠」の数字は、同じコースを枠なりで入ったときの数字。' : ''}全選手では、1コースの捲られは枠なり15.5%に対し前づけ23.3%（直近3年）。％、行の名前の見方は上の「枠別決まり手」と同じ。</p></div>`;
   }
 
   function kimCard(s) {

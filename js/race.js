@@ -456,6 +456,25 @@ window.WAKE_READY.then((first) => {
         return `<td class="${k && k[0] && k[0] < 10 ? 'is-few' : ''}">${k && k[0] ? `<b>${k[0]}</b><small>走${k[0] < 10 ? '・少' : ''}</small>` : '—'}</td>`;
       }).join('')}</tr>`;
     const kimRows = kimRowsOf(kimOfSc(bigRace ? 'big' : 'all'));
+    // 入り方別（直近3年）: 同じコースでも、枠なりで入ったときと前づけ（外の枠から内へ）・押し出されて入ったときを分ける
+    const KWL = { waku: '枠なり', mae: '前づけ', out: '外へ' };
+    const kwSrc = (x) => (x.b.lane === cOf(x) ? 'waku' : x.b.lane > cOf(x) ? 'mae' : 'out');
+    const kwOf = (x, src) => { const a = x.s && x.s.kimw && x.s.kimw[src] ? x.s.kimw[src][cOf(x) - 1] : null; return a && a[0] ? a : null; };
+    const kwCell = (x, f) => {
+      const cur = kwSrc(x);
+      const xs = ['waku', 'mae', 'out'].map((src) => [src, kwOf(x, src)]).filter(([src, a]) => a || src === cur);
+      return xs.map(([src, a]) => `<span class="kw ${src === cur ? 'is-cur' : ''}"><i>${KWL[src]}</i>${a ? f(a) : '—'}</span>`).join('');
+    };
+    const kwRows = boats.some((x) => kwOf(x, 'mae') || kwOf(x, 'out') || kwSrc(x) !== 'waku')
+      ? row('出走数', (x) => kwCell(x, (a) => `<b>${a[0]}</b><small>走${a[0] < 10 ? '・少' : ''}</small>`), 'kw-c')
+        + row('1着率', (x) => kwCell(x, (a) => `<b>${f1(a[1])}</b>`), 'kw-c')
+        + row('2連対率', (x) => kwCell(x, (a) => `<b>${f1(a[2])}</b>`), 'kw-c')
+        + KN.map(([l1, l2], i) => `<tr><th>${l1}<br><small>${l2}</small></th>${boats.map((x) => {
+          const c1 = cOf(x) === 1;
+          const lose = (c1 && i > 0) || (!c1 && i === 0);
+          return `<td class="kw-c ${lose ? 'k-lose-c' : 'k-gain-c'}">${kwCell(x, (a) => `<b>${f1(a[i + 3])}</b><small>${Math.round(a[i + 3] * a[0] / 100)}回</small>`)}</td>`;
+        }).join('')}</tr>`).join('')
+      : '';
     // 一般戦でも、SG・G1のレースだけの勝ち筋・負け筋を出す（ドリーム戦・優勝戦の参考）
     const bigK = boats.map((x) => { const k = kimOfSc('big')(x); return k && k[0] ? k : null; });
     const bigP = boats.map((x) => { const a = x.s && x.s.period && x.s.period['SG・G1']; const c = a ? a[cOf(x) - 1] : null; return c && c.n ? c : null; });
@@ -510,6 +529,7 @@ window.WAKE_READY.then((first) => {
         ${block(c1, true)}
         ${sec('勝ち筋・負け筋', `${bigRace ? 'SG・G1のレースだけ・' : ''}直近1年・${exMoved ? `${src}の進入コースで表示` : '枠なり進入のとき'}・％の下は回数／出走数（10走未満は少）`)}
         ${kimRows}
+        ${kwRows ? sec('入り方別の勝ち筋・負け筋', `直近3年・同じコースを「枠なり」で入ったときと「前づけ」（外の枠から内へ）・「外へ」（押し出された）で入ったときに分けて表示・太字が今回の入り方`) + kwRows : ''}
         ${bigRows ? sec('SG・G1の勝ち筋・負け筋', `SG・G1のレースだけ・直近1年・${exMoved ? `${src}の進入コースで表示` : '枠なり進入のとき'}・ドリーム戦や優勝戦の参考に`) + bigRows : ''}
         ${window.GTAG && GTAG.has(boats.map(({ b }) => b.no)) ? sec('攻め方指標', '映像タグから集計・直近1年') + GTAG.DEFS.map(([k, name, cond, def, short]) =>
           row(`${short[0]}${GTAG.tip(def())}<br><small>${short[1]}</small>`, ({ b }) => GTAG.cell(b.no, k))).join('') : ''}

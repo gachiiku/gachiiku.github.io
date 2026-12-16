@@ -210,6 +210,10 @@ def build(no, rs, today):
     #   1コース: 逃げ / 差され / 捲られ / 捲られ差
     #   2〜6コース: 逃し(1コースに逃げられた) / 差し / 捲り / 捲り差し
     kimt = {sc: {w: [[0] * 5 for _ in range(6)] for w in ('1y', '6m')} for sc in ('all', 'gen', 'big')}
+    # ---- 入り方別（直近3年）: そのコースに 枠なり / 前づけ(外の枠から内へ) / 外へ(押し出された) で入ったとき
+    #   → [出走, 1着, 2着内, a, b, c, d]（a〜d は kimt と同じ決まり手）
+    y3 = (today - timedelta(days=365 * 3)).strftime('%Y%m%d')
+    kimw = {src: [[0] * 7 for _ in range(6)] for src in ('waku', 'mae', 'out')}
     # ---- ST考察（直近1年）: [STのある出走, 安定, 抜出の対象, 抜出, 出遅]
     sta = [[0] * 5 for _ in range(6)]
     lose = [[0, 0, {}] for _ in range(6)]  # 出走, 負け, {勝った艇のコース+決まり手: 回数}
@@ -220,7 +224,7 @@ def build(no, rs, today):
         for name, f in windows:
             if f(x):
                 period[name][c - 1].add(x)
-        if x['date'] < y1:
+        if x['date'] < y3:
             continue
         mine = x['pos'] == 1
         if c == 1:
@@ -229,6 +233,14 @@ def build(no, rs, today):
         else:
             hit = [x['wc'] == 1 and x['kim'] == '逃げ', mine and x['kim'] == '差し',
                    mine and x['kim'] == 'まくり', mine and x['kim'] == 'まくり差し']
+        row = kimw['waku' if x['lane'] == c else 'mae' if x['lane'] > c else 'out'][c - 1]
+        row[0] += 1
+        row[1] += mine
+        row[2] += isinstance(x['pos'], int) and x['pos'] <= 2
+        for i, h in enumerate(hit):
+            row[i + 3] += h
+        if x['date'] < y1:
+            continue
         # 負け筋: 1着になれなかったとき、何コースの艇にどの決まり手で勝たれたか
         lose[c - 1][0] += 1
         if not mine and x['wc'] and x['kim']:
@@ -260,6 +272,7 @@ def build(no, rs, today):
     return {
         'period': {name: [a.out('n', 'r1', 'r2', 'r3', 'st', 'strank') for a in accs] for name, accs in period.items()},
         'kimt': {sc: {w: kim_out(v) for w, v in d.items()} for sc, d in kimt.items()},
+        'kimw': {src: [[r[0]] + [round(v / r[0] * 100, 1) if r[0] else None for v in r[1:]] for r in rows] for src, rows in kimw.items()},
         'lose1y': [{'n': n, 'lost': l, 'by': [[int(k[0]), k[1:], v] for k, v in sorted(by.items(), key=lambda kv: -kv[1])[:6]]}
                    for n, l, by in lose],
         'sta': [{'n': a[0], 'stable': round(a[1] / a[0] * 100, 1) if a[0] else None,

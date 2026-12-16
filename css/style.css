@@ -1535,3 +1535,13 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
   .rp-ctbl td { font-size: 12.5px; padding-left: 1px; padding-right: 1px; letter-spacing: -.02em; }
   .rp-ctbl thead th:first-child, .rp-ctbl tbody th { width: 70px; padding: 6px 4px; }
 }
+
+/* 入り方別の勝ち筋・負け筋（枠なり／前づけ／外へ） */
+.rc-tbl td.kw-c { vertical-align: top; }
+.kw { display: flex; align-items: baseline; justify-content: center; gap: 3px; line-height: 1.35; opacity: .55; white-space: nowrap; }
+.kw i { font-style: normal; font-size: 10px; color: var(--muted, #6b7280); }
+.kw b { font-size: 13px; }
+.kw small { font-size: 10px; }
+.kw.is-cur { opacity: 1; }
+.kw.is-cur i { color: inherit; font-weight: 700; }
+.kw + .kw { border-top: 1px dotted rgba(0,0,0,.12); }

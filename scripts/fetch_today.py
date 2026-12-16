@@ -467,7 +467,18 @@ def need_fetch(path):
     except Exception:
         return True
     open_v = [v for v in d.get('venues', []) if v.get('open')]
-    return not open_v or any(not v.get('races') for v in open_v)
+    if not open_v or any(not v.get('races') for v in open_v):
+        return True
+    # 取った後で公式の開催一覧に載った場（SGの途中日など、遅れて出ることがある）があれば取り直す
+    try:
+        held = parse_index(get(f"index?hd={d.get('date') or Path(path).stem}"))
+    except Exception:
+        return False
+    have = {v['id'] for v in open_v}
+    miss = [VENUES[j] for j in held if j not in have and not held[j].get('canceled')]
+    if miss:
+        print(f'明日の開催一覧に追加の場: {", ".join(miss)}')
+    return bool(miss)
 
 
 if __name__ == '__main__':

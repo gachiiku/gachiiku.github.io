@@ -1633,3 +1633,8 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .pin-chip a small { font-size: 11px; color: var(--tx-3); }
 .pin-chip.is-past { opacity: .5; }
 .pin-chip__x { border: 0; background: none; padding: 2px 8px 2px 2px; font-size: 14px; color: var(--tx-3); cursor: pointer; }
+@media (max-width: 600px) {
+  .memo-ev__b { padding: 2px 0; }
+  .memo-ev__b em { font-size: 10px; padding: 2px 7px; }
+  .memo-ev__b .ev-sfx { display: none; }
+}

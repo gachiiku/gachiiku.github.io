@@ -254,7 +254,7 @@ function paintEv(el) {
   const part = el.dataset.part || 'total';
   if (part === 'total') {
     const g = n && evGrade(n.ev);
-    el.innerHTML = `<button type="button" class="memo-ev__b" aria-label="自分の評価をつける">${g ? `<span class="mgrade mgrade--${g}">${g}</span>` : '<em>評価する</em>'}</button>`;
+    el.innerHTML = `<button type="button" class="memo-ev__b" aria-label="自分の評価をつける">${g ? `<span class="mgrade mgrade--${g}">${g}</span>` : '<em>評価<span class="ev-sfx">する</span></em>'}</button>`;
     return;
   }
   const v = n && n.ev ? n.ev[part] : null;

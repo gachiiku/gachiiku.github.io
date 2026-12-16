@@ -492,13 +492,13 @@ window.WAKE_READY.then((first) => {
     const head = `<thead><tr><th>${exMoved ? (order() === 'course' ? '進入' : '枠') : '枠'}</th>${boats.map(({ b }) => `<th>${exMoved ? `<small class="th-c ${inC(b) !== b.lane ? 'is-moved' : ''}">${inC(b)}コース</small>` : ''}<span class="ln ln-${b.lane}">${b.lane}</span></th>`).join('')}</tr></thead>`;
     const table = ordSeg + `<div class="rc-scroll"><table class="rc-tbl">${head}
       <tbody>
-        ${row('選手', ({ b, p, s }) => `<a class="rc-name" href="#r/${b.no}/c${inC(b)}" title="${inC(b)}コースのレースと癖を見る"><b>${b.name}</b><small>${b.no}${p ? `・${p.grad}期` : ''}</small></a>${markHtml(b, s)}`, 'rc-who')}
+        ${row('選手', ({ b, p, s }) => `<a class="rc-name" href="#r/${b.no}/c${inC(b)}" title="${inC(b)}コースのレースと癖を見る"><b>${b.name}</b><small>${b.no}${p ? `・${p.grad}期` : ''}</small></a>${markHtml(b, s)}<span class="memo-mk" data-memo="r_${b.no}"></span>`, 'rc-who')}
         ${row('級別<br><small>年齢・支部</small>', ({ b, p }) => `<span class="cls cls-${b.cls}">${b.cls}</span><small>${b.age}歳・${b.branch}</small>`)}
         ${row('体重', ({ b }) => `${b.weight ?? '—'}<small>kg</small>`)}
         ${row('F / L', ({ b }) => `<span class="${b.f ? 'is-warn' : ''}">F${b.f || 0}</span> / L${b.l || 0}`)}
         ${row('全国<br><small>勝率 / 2連率</small>', ({ b }) => `${num(b.nat, f2, bestNat)}<small>${f1(b.nat2)}%</small>`)}
         ${row('当地<br><small>勝率 / 2連率</small>', ({ b }) => (b.local ? `${num(b.local, f2, bestLoc)}<small>${f1(b.local2)}%</small>` : '—'))}
-        ${row('モーター<br><small>No / 2連率</small>', ({ b }) => `<small>#${b.motorNo}</small>${num(b.motor2, f1, bestMot)}`)}
+        ${row('モーター<br><small>No / 2連率</small>', ({ b }) => `<small>#${b.motorNo}</small>${num(b.motor2, f1, bestMot)}<span class="memo-mk" data-memo="m_${v.id}_${b.motorNo}"></span>`)}
         ${row('ボート<br><small>No / 2連率</small>', ({ b }) => `<small>#${b.boatNo}</small>${f1(b.boat2)}`)}
         ${row('展示タイム', ({ b }) => (b.exTime ? num(b.exTime, f2, bestEx) : '—'))}
         ${row(`チルト<br><small>${v.id === 3 ? '江戸川は色分けなし' : '+1以上は赤'}</small>`, ({ b }) => (b.tilt == null ? '—'
@@ -620,7 +620,7 @@ window.WAKE_READY.then((first) => {
         <td>${ex ? ex.toFixed(2) : '—'}<small>${exr ? exr + '位' : ''}</small></td>
         <td>${typeof pos === "number" ? `<span class="pos pos--${pos}">${pos}</span>` : `<span class="pos pos--x">${posS(pos)}</span>`}</td>
         <td><button class="vbtn vbtn--sm" data-video="${d.jcd}-${dt}-${rr}" aria-label="映像">▶</button></td></tr>`; }).join('')}</tbody></table></div></div>`).join('');
-    return `${evalHtml}<p class="rp-span">使用開始 ${ymdS(d.start)} 〜 ${ymdS(d.last)} の全出走（${d.series.length}節）。${cm ? '選手コメントは場の公式サイトが出しているものを、GACHIIKUが2026/11/21から毎日残しています。' : ''}R・レース名を押すとそのレースの出走表へ（GACHIIKUが出走表を残している2026/11/13以降）。▶を押すと公式（BOATCAST）の映像が別のタブで開きます。貢献P＝そのモーターで取った得点と、乗った選手のふだんの勝率との差（プラスほど選手の実力以上に走っている）。</p>
+    return `<div class="memo-box" data-memo="m_${d.jcd}_${d.motor}" data-label="${VN[d.jcd]} ${d.motor}号機"></div>${evalHtml}<p class="rp-span">使用開始 ${ymdS(d.start)} 〜 ${ymdS(d.last)} の全出走（${d.series.length}節）。${cm ? '選手コメントは場の公式サイトが出しているものを、GACHIIKUが2026/11/21から毎日残しています。' : ''}R・レース名を押すとそのレースの出走表へ（GACHIIKUが出走表を残している2026/11/13以降）。▶を押すと公式（BOATCAST）の映像が別のタブで開きます。貢献P＝そのモーターで取った得点と、乗った選手のふだんの勝率との差（プラスほど選手の実力以上に走っている）。</p>
       <div class="mo-sums">${card('使用開始から', A)}${card('直近1ヶ月', M1)}</div>${ser || '<p class="empty">出走記録がありません</p>'}`;
   }
   function routeMotor() {

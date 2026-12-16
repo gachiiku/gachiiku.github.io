@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = 'https://gachiikuboat.com/'
-CSS_V = '20261216b'
+CSS_V = '20261216d'
 
 ARTICLES = [
     {

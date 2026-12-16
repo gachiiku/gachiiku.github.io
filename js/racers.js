@@ -228,7 +228,7 @@
     const body = rpTab === 'top' ? top : !s ? '<p class="empty">成績データを準備中です。</p>'
       : rpTab === 'stats' ? statsTab(s) : rpTab === 'course' ? courseTab(s) : rpTab === 'venue' ? venueTab(s)
         : rpTab === 'finals' ? finalsTab(s) : racesTab(s);
-    $('#rp-body').innerHTML = head + kpis + tabs + `<div class="rp-pane">${body}</div>`;
+    $('#rp-body').innerHTML = head + kpis + `<div class="memo-box" data-memo="r_${r.no}" data-label="${r.name}"></div>` + tabs + `<div class="rp-pane">${body}</div>`;
     rerender = () => renderRacer(r, s);
   }
   let rerender = null;

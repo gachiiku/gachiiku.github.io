@@ -1,6 +1,7 @@
 rules_version = '2';
 // GACHIIKU の Firestore ルール（Firebase コンソール → Firestore Database → ルール に貼り付けて「公開」）
 //   users/{uid}            会員データ（将来の有料プラン plan など）。本人は読むだけ。書き込みはサーバー側からだけ
+//   users/{uid}/pins/{日付_場_R} ピン留めしたレース。本人だけ
 //   users/{uid}/notes/{id} 選手・モーターのメモ（モーターは自分の評価 出足de・行き足iki・伸び足nobi 1〜5 も）。本人だけが読み書きできる
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -21,6 +22,17 @@ service cloud.firestore {
           && request.resource.data.label is string
           && request.resource.data.label.size() <= 60
           && request.resource.data.updatedAt == request.time;
+      }
+      match /pins/{pinId} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && pinId.matches('^[0-9]{8}_[0-9]{1,2}_[0-9]{1,2}$')
+          && request.resource.data.keys().hasOnly(['d', 'j', 'r', 'label', 'dl', 'at'])
+          && request.resource.data.d is string
+          && request.resource.data.j is int && request.resource.data.r is int
+          && request.resource.data.label is string && request.resource.data.label.size() <= 40
+          && (request.resource.data.dl == null || request.resource.data.dl is int)
+          && request.resource.data.at == request.time;
       }
     }
     // それ以外はすべて禁止

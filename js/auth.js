@@ -44,6 +44,7 @@ async function logout() {
 
 async function loadNotes() {
   notes = {};
+  pins = {};
   loaded = false;
   if (!user) return;
   try {
@@ -52,8 +53,69 @@ async function loadNotes() {
   } catch (e) {
     console.warn('メモを読み込めませんでした', e);
   }
+  await loadPins();
   loaded = true;
 }
+
+// ---------- レースのピン留め（users/{uid}/pins/{日付_場_R}） ----------
+let pins = {};   // id → { d, j, r, label, dl, at }
+const todayStr = () => { const t = new Date(); return `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}`; };
+async function loadPins() {
+  pins = {};
+  if (!user) return;
+  try {
+    const snap = await getDocs(collection(db, 'users', user.uid, 'pins'));
+    const old = [];
+    snap.forEach((d) => {
+      const x = d.data();
+      if (String(x.d) < todayStr()) old.push(d.id);  // 終わった日のピンは片付ける
+      else pins[d.id] = { d: x.d, j: x.j, r: x.r, label: x.label || '', dl: x.dl ?? null, at: x.at ? x.at.toMillis() : 0 };
+    });
+    old.forEach((id) => deleteDoc(doc(db, 'users', user.uid, 'pins', id)).catch(() => {}));
+  } catch (e) {
+    console.warn('ピンを読み込めませんでした', e);
+  }
+}
+async function togglePin(id, label, dl) {
+  if (!user) { login(); return; }
+  const ref = doc(db, 'users', user.uid, 'pins', id);
+  const [d, j, r] = id.split('_');
+  if (pins[id]) {
+    const keep = pins[id];
+    delete pins[id];
+    paintAll();
+    try { await deleteDoc(ref); } catch (e) { pins[id] = keep; paintAll(); alert('ピンを外せませんでした。もう一度お試しください。'); }
+  } else {
+    pins[id] = { d, j: +j, r: +r, label, dl: dl === '' || dl == null ? null : +dl, at: Date.now() };
+    paintAll();
+    try {
+      await setDoc(ref, { d, j: +j, r: +r, label: String(label).slice(0, 40), dl: pins[id].dl, at: serverTimestamp() });
+    } catch (e) {
+      delete pins[id];
+      paintAll();
+      alert('ピン留めできませんでした。もう一度お試しください。');
+    }
+  }
+}
+const hmOf = (m) => (m == null ? '' : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`);
+function paintPinBtn(el) {
+  const on = !!(user && pins[el.dataset.pin]);
+  el.innerHTML = `<button type="button" class="pin-btn__b ${on ? 'is-on' : ''}" aria-pressed="${on}">📌 ${on ? 'ピン留め中' : 'ピン留め'}</button>`;
+}
+function paintPinBar(el) {
+  const list = user ? Object.entries(pins).sort((a, b) => (a[1].d + String(a[1].dl ?? 9999).padStart(4, '0')).localeCompare(b[1].d + String(b[1].dl ?? 9999).padStart(4, '0'))) : [];
+  if (!list.length) { el.innerHTML = ''; return; }
+  const td = todayStr();
+  const now = new Date();
+  const nowM = now.getHours() * 60 + now.getMinutes();
+  el.innerHTML = `<span class="pin-bar__h">📌 ピン留め</span>${list.map(([id, p]) => {
+    const isT = p.d === td;
+    const past = isT && p.dl != null && p.dl < nowM;
+    const href = `race.html?${isT ? '' : `d=${p.d}&`}j=${p.j}&r=${p.r}`;
+    return `<span class="pin-chip ${past ? 'is-past' : ''}"><a href="${href}">${isT ? '' : `<small>${+p.d.slice(4, 6)}/${+p.d.slice(6)}</small>`}<b>${esc(p.label)}</b>${p.dl != null ? `<small>${hmOf(p.dl)}</small>` : ''}</a><button type="button" class="pin-chip__x" data-unpin="${id}" aria-label="ピンを外す">×</button></span>`;
+  }).join('')}`;
+}
+setInterval(() => document.querySelectorAll('.pin-bar').forEach(paintPinBar), 60000);
 
 // モーターの自分の評価: 出足・行き足・伸び足 1〜5（GACHIIKU評価と同じ物差し）
 const EV = [['de', '出足'], ['iki', '行き足'], ['nobi', '伸び足']];
@@ -177,7 +239,15 @@ function paintAll(root = document) {
   root.querySelectorAll('.memo-box').forEach(paintBox);
   root.querySelectorAll('.memo-mk').forEach(paintMark);
   root.querySelectorAll('.memo-ev').forEach(paintEv);
+  root.querySelectorAll('.pin-btn').forEach(paintPinBtn);
+  document.querySelectorAll('.pin-bar').forEach(paintPinBar);
 }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.pin-btn__b');
+  const x = e.target.closest('[data-unpin]');
+  if (b) { const el = b.closest('.pin-btn'); e.preventDefault(); togglePin(el.dataset.pin, el.dataset.label, el.dataset.dl); }
+  if (x) { e.preventDefault(); const p = pins[x.dataset.unpin]; if (p) togglePin(x.dataset.unpin, p.label, p.dl); }
+});
 // 出走表の「自分の評価」行
 function paintEv(el) {
   const n = user && notes[el.dataset.memo];
@@ -308,8 +378,8 @@ new MutationObserver((ms) => {
   for (const m of ms) {
     for (const nd of m.addedNodes) {
       if (nd.nodeType !== 1) continue;
-      if (nd.matches && (nd.matches('.memo-box') || nd.matches('.memo-mk') || nd.matches('.memo-ev'))) paintAll(nd.parentNode || document);
-      else if (nd.querySelector && nd.querySelector('.memo-box, .memo-mk, .memo-ev')) paintAll(nd);
+      if (nd.matches && (nd.matches('.memo-box') || nd.matches('.memo-mk') || nd.matches('.memo-ev') || nd.matches('.pin-btn'))) paintAll(nd.parentNode || document);
+      else if (nd.querySelector && nd.querySelector('.memo-box, .memo-mk, .memo-ev, .pin-btn')) paintAll(nd);
     }
   }
 }).observe(document.body, { childList: true, subtree: true });

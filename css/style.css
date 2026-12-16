@@ -1619,3 +1619,17 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 .ev-pop .memo__evrow button { width: 34px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-family: var(--num); font-size: 14px; cursor: pointer; }
 .ev-pop .memo__evrow button.is-on { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
 .ev-pop__st { margin: 6px 0 0; font-size: 11px; color: var(--tx-3); }
+
+/* レースのピン留め */
+.pin-btn { display: inline-block; vertical-align: middle; margin-left: 6px; }
+.pin-btn__b { padding: 4px 10px; border: 1px solid var(--line); border-radius: 14px; background: #fff; font: 700 12px/1.2 var(--font); color: var(--navy); cursor: pointer; white-space: nowrap; }
+.pin-btn__b.is-on { background: #fff3c4; border-color: #e0b400; color: #7a5a00; }
+.pin-bar:empty { display: none; }
+.pin-bar { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 6px 0; margin: 4px 0; scrollbar-width: none; }
+.pin-bar::-webkit-scrollbar { display: none; }
+.pin-bar__h { flex: none; font-size: 12px; font-weight: 700; color: #7a5a00; }
+.pin-chip { flex: none; display: inline-flex; align-items: center; border: 1px solid #e0b400; border-radius: 16px; background: #fffbea; }
+.pin-chip a { display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 4px 4px 10px; color: var(--tx); text-decoration: none; font-size: 13px; }
+.pin-chip a small { font-size: 11px; color: var(--tx-3); }
+.pin-chip.is-past { opacity: .5; }
+.pin-chip__x { border: 0; background: none; padding: 2px 8px 2px 2px; font-size: 14px; color: var(--tx-3); cursor: pointer; }

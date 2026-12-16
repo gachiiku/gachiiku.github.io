@@ -1593,3 +1593,15 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
 @media (max-width: 359px) {
   .hdr__next { padding: 0 6px; gap: 4px; }
 }
+
+/* 自分のモーター評価 */
+.memo__ev { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+.memo__evin { margin: 4px 0 8px; }
+.memo__evrow { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.memo__evrow span { width: 48px; font-size: 12px; font-weight: 700; }
+.memo .memo__evrow button { width: 34px; height: 30px; padding: 0; font-family: var(--num); font-size: 14px; }
+.memo .memo__evrow button.is-on { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
+.memo-ev { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.memo-ev small { font-size: 10px; color: var(--tx-3); white-space: nowrap; }
+.memo-ev__go { display: block; margin-top: 2px; font-size: 10px; color: var(--navy); text-decoration: underline; }
+.umenu__ev { display: block; color: var(--navy); font-size: 11px; margin-top: 2px; }

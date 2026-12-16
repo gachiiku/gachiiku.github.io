@@ -48,23 +48,35 @@ async function loadNotes() {
   if (!user) return;
   try {
     const snap = await getDocs(collection(db, 'users', user.uid, 'notes'));
-    snap.forEach((d) => { const x = d.data(); notes[d.id] = { text: x.text || '', label: x.label || '', at: x.updatedAt ? x.updatedAt.toMillis() : 0 }; });
+    snap.forEach((d) => { const x = d.data(); notes[d.id] = { text: x.text || '', label: x.label || '', at: x.updatedAt ? x.updatedAt.toMillis() : 0, ev: evOf(x) }; });
   } catch (e) {
     console.warn('メモを読み込めませんでした', e);
   }
   loaded = true;
 }
 
-async function saveNote(key, text, label) {
+// モーターの自分の評価: 出足・行き足・伸び足 1〜5（GACHIIKU評価と同じ物差し）
+const EV = [['de', '出足'], ['iki', '行き足'], ['nobi', '伸び足']];
+const evOf = (x) => { const o = {}; EV.forEach(([k]) => { const n = +x[k]; if (n >= 1 && n <= 5) o[k] = n; }); return Object.keys(o).length ? o : null; };
+const evGrade = (ev) => {
+  const xs = ev ? Object.values(ev) : [];
+  if (!xs.length) return null;
+  const a = xs.reduce((p, q) => p + q, 0) / xs.length;
+  return a >= 4.5 ? 'S' : a >= 3.5 ? 'A' : a >= 2.5 ? 'B' : a >= 1.5 ? 'C' : 'E';
+};
+const evText = (ev) => EV.filter(([k]) => ev && ev[k]).map(([k, l]) => `${l}${ev[k]}`).join('・');
+
+async function saveNote(key, text, label, ev) {
   if (!user) return false;
   text = String(text || '').slice(0, MAX);
+  ev = key.startsWith('m_') ? evOf(ev || {}) : null;
   const ref = doc(db, 'users', user.uid, 'notes', key);
-  if (!text.trim()) {
+  if (!text.trim() && !ev) {
     await deleteDoc(ref);
     delete notes[key];
   } else {
-    await setDoc(ref, { text, label: String(label || '').slice(0, 60), updatedAt: serverTimestamp() });
-    notes[key] = { text, label, at: Date.now() };
+    await setDoc(ref, { text, label: String(label || '').slice(0, 60), updatedAt: serverTimestamp(), ...(ev || {}) });
+    notes[key] = { text, label, at: Date.now(), ev };
   }
   paintAll();
   return true;
@@ -105,7 +117,7 @@ function openMenu() {
   menu.innerHTML = `<div class="umenu__in">
     <p class="umenu__who"><b>${esc(user.displayName || 'ログイン中')}</b><small>${esc(user.email || '')}</small></p>
     <h5>メモ <small>${list.length}件</small></h5>
-    ${list.length ? `<ul class="umenu__list">${list.map(([k, n]) => `<li>${k.startsWith('r_') ? `<a href="#r/${k.slice(2)}">${esc(n.label || '登番' + k.slice(2))}</a>` : `<span>${esc(n.label || k)}</span>`}<p>${esc(n.text)}</p></li>`).join('')}</ul>`
+    ${list.length ? `<ul class="umenu__list">${list.map(([k, n]) => `<li>${k.startsWith('r_') ? `<a href="#r/${k.slice(2)}">${esc(n.label || '登番' + k.slice(2))}</a>` : `<span>${esc(n.label || k)}</span>`}${n.ev ? `<small class="umenu__ev">${evGrade(n.ev)}（${evText(n.ev)}）</small>` : ''}${n.text ? `<p>${esc(n.text)}</p>` : ''}</li>`).join('')}</ul>`
       : '<p class="umenu__empty">まだメモはありません。選手ページやモーター機歴の「メモ」から書けます。</p>'}
     <button type="button" class="umenu__out" data-act="logout">ログアウト</button></div>`;
   menu.hidden = false;
@@ -128,33 +140,49 @@ function paintBox(el) {
   const label = el.dataset.label || '';
   const n = notes[key];
   if (!user) {
-    el.innerHTML = `<div class="memo memo--out"><b>メモ</b><p>ログインすると、この${key.startsWith('m_') ? 'モーター' : '選手'}に自分だけのメモを残せます。出走表にもマークが出ます。</p>
+    el.innerHTML = `<div class="memo memo--out"><b>${key.startsWith('m_') ? '自分の評価・メモ' : 'メモ'}</b><p>${key.startsWith('m_') ? 'ログインすると、このモーターを自分で評価（出足・行き足・伸び足 1〜5）したり、メモを残したりできます。出走表の「自分の評価」に出ます。' : 'ログインすると、この選手に自分だけのメモを残せます。出走表にもマークが出ます。'}</p>
       <button type="button" class="memo__login" data-act="login">Googleでログイン</button></div>`;
     return;
   }
   if (!loaded) { el.innerHTML = '<div class="memo"><b>メモ</b><p class="memo__st">読み込み中…</p></div>'; return; }
   if (el.dataset.editing === '1') return;
-  el.innerHTML = `<div class="memo ${n ? 'has-note' : ''}"><b>メモ <small>自分だけに見えます</small></b>
-    ${n ? `<p class="memo__txt">${esc(n.text)}</p>` : '<p class="memo__st">まだメモはありません</p>'}
-    <button type="button" class="memo__edit" data-act="edit">${n ? '書き直す' : 'メモを書く'}</button></div>`;
+  const isM = key.startsWith('m_');
+  const g = n && evGrade(n.ev);
+  const evHtml = isM ? `<div class="memo__ev">${g ? `<span class="mgrade mgrade--${g}">${g}</span><span>${evText(n.ev)}</span>` : '<span class="memo__st">自分の評価はまだありません</span>'}</div>` : '';
+  el.innerHTML = `<div class="memo ${n ? 'has-note' : ''}"><b>${isM ? '自分の評価・メモ' : 'メモ'} <small>自分だけに見えます</small></b>
+    ${evHtml}
+    ${n && n.text ? `<p class="memo__txt">${esc(n.text)}</p>` : isM ? '' : '<p class="memo__st">まだメモはありません</p>'}
+    <button type="button" class="memo__edit" data-act="edit">${n ? '書き直す' : isM ? '評価・メモを書く' : 'メモを書く'}</button></div>`;
   el.dataset.label = label;
 }
 function editBox(el) {
   const key = el.dataset.memo;
   const n = notes[key];
   el.dataset.editing = '1';
-  el.innerHTML = `<div class="memo is-edit"><b>メモ <small>自分だけに見えます・${MAX}文字まで</small></b>
+  const isM = key.startsWith('m_');
+  const evIn = isM ? `<div class="memo__evin">${EV.map(([k, l]) => `<div class="memo__evrow" data-k="${k}"><span>${l}</span>${[1, 2, 3, 4, 5].map((v) =>
+    `<button type="button" data-act="ev" data-v="${v}" class="${n && n.ev && n.ev[k] === v ? 'is-on' : ''}">${v}</button>`).join('')}</div>`).join('')}
+    <p class="memo__st">1＝弱い〜5＝強い。同じ数字をもう一度押すと消えます。総合（S〜E）は3つの平均から自動で出します。</p></div>` : '';
+  el.innerHTML = `<div class="memo is-edit"><b>${isM ? '自分の評価・メモ' : 'メモ'} <small>自分だけに見えます・${MAX}文字まで</small></b>
+    ${evIn}
     <textarea maxlength="${MAX}" rows="4" placeholder="例：伸び型。展示で外を回ると伸びる／前づけしてくる">${esc(n ? n.text : '')}</textarea>
     <div class="memo__btns"><button type="button" class="memo__save" data-act="save">保存</button><button type="button" data-act="cancel">やめる</button>${n ? '<button type="button" class="memo__del" data-act="del">消す</button>' : ''}<span class="memo__st"></span></div></div>`;
-  el.querySelector('textarea').focus();
+  if (!isM) el.querySelector('textarea').focus();
 }
 function paintMark(el) {
   const n = user && notes[el.dataset.memo];
-  el.innerHTML = n ? `<button type="button" class="memo-mk__b" data-tip="${esc(n.text)}" aria-label="メモ">📝</button>` : '';
+  el.innerHTML = n && n.text ? `<button type="button" class="memo-mk__b" data-tip="${esc(n.text)}" aria-label="メモ">📝</button>` : '';
 }
 function paintAll(root = document) {
   root.querySelectorAll('.memo-box').forEach(paintBox);
   root.querySelectorAll('.memo-mk').forEach(paintMark);
+  root.querySelectorAll('.memo-ev').forEach(paintEv);
+}
+// 出走表の「自分の評価」行
+function paintEv(el) {
+  const n = user && notes[el.dataset.memo];
+  const g = n && evGrade(n.ev);
+  el.innerHTML = !user ? '<small>—</small>' : g ? `<span class="mgrade mgrade--${g}" data-tip="${esc(evText(n.ev))}" role="button" tabindex="0">${g}</span><small>${EV.map(([k]) => n.ev[k] || '-').join('/')}</small>` : '<small>未評価</small>';
 }
 
 document.addEventListener('click', async (e) => {
@@ -165,14 +193,18 @@ document.addEventListener('click', async (e) => {
   if (!box) return;
   const key = box.dataset.memo;
   if (a.dataset.act === 'edit') editBox(box);
+  if (a.dataset.act === 'ev') a.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('is-on', b === a && !a.classList.contains('is-on')));
   if (a.dataset.act === 'cancel') { box.dataset.editing = ''; paintBox(box); }
   if (a.dataset.act === 'save' || a.dataset.act === 'del') {
     const st = box.querySelector('.memo__st');
-    const text = a.dataset.act === 'del' ? '' : box.querySelector('textarea').value;
+    const del = a.dataset.act === 'del';
+    const text = del ? '' : box.querySelector('textarea').value;
+    const ev = {};
+    if (!del) box.querySelectorAll('.memo__evrow').forEach((r) => { const on = r.querySelector('.is-on'); if (on) ev[r.dataset.k] = +on.dataset.v; });
     if (st) st.textContent = '保存中…';
     try {
       box.dataset.editing = '';
-      await saveNote(key, text, box.dataset.label);
+      await saveNote(key, text, box.dataset.label, ev);
     } catch (err) {
       box.dataset.editing = '1';
       if (st) st.textContent = '保存できませんでした。もう一度お試しください。';
@@ -203,8 +235,8 @@ new MutationObserver((ms) => {
   for (const m of ms) {
     for (const nd of m.addedNodes) {
       if (nd.nodeType !== 1) continue;
-      if (nd.matches && (nd.matches('.memo-box') || nd.matches('.memo-mk'))) paintAll(nd.parentNode || document);
-      else if (nd.querySelector && nd.querySelector('.memo-box, .memo-mk')) paintAll(nd);
+      if (nd.matches && (nd.matches('.memo-box') || nd.matches('.memo-mk') || nd.matches('.memo-ev'))) paintAll(nd.parentNode || document);
+      else if (nd.querySelector && nd.querySelector('.memo-box, .memo-mk, .memo-ev')) paintAll(nd);
     }
   }
 }).observe(document.body, { childList: true, subtree: true });

@@ -181,8 +181,14 @@ function paintAll(root = document) {
 // 出走表の「自分の評価」行
 function paintEv(el) {
   const n = user && notes[el.dataset.memo];
-  const g = n && evGrade(n.ev);
-  el.innerHTML = `<button type="button" class="memo-ev__b" aria-label="自分の評価をつける">${g ? `<span class="mgrade mgrade--${g}">${g}</span><small>${EV.map(([k]) => n.ev[k] || '-').join('/')}</small>` : '<em>評価する</em>'}</button>`;
+  const part = el.dataset.part || 'total';
+  if (part === 'total') {
+    const g = n && evGrade(n.ev);
+    el.innerHTML = `<button type="button" class="memo-ev__b" aria-label="自分の評価をつける">${g ? `<span class="mgrade mgrade--${g}">${g}</span>` : '<em>評価する</em>'}</button>`;
+    return;
+  }
+  const v = n && n.ev ? n.ev[part] : null;
+  el.innerHTML = `<button type="button" class="memo-ev__b" aria-label="自分の評価をつける">${v ? `<span class="mnum mnum--${v}"><b>${v}</b><i style="--w:${v * 20}%"></i></span>` : '<small>—</small>'}</button>`;
 }
 // 出走表の「自分の評価」を押したら、その場で 出足・行き足・伸び足 を1〜5で選べる小窓を出す（押すたびに保存）
 let evPop = null;
@@ -200,7 +206,10 @@ function openEvPop(cell) {
       `<button type="button" data-v="${v}" class="${cur[k] === v ? 'is-on' : ''}">${v}</button>`).join('')}</div>`).join('')}
     <p class="ev-pop__st">1＝弱い〜5＝強い。同じ数字をもう一度押すと消えます。</p>`;
   document.body.appendChild(p);
-  const r = cell.getBoundingClientRect();
+  // 評価の4行が隠れないように、伸び足の行の下に出す
+  const tbl = cell.closest('table');
+  const anchor = (tbl && tbl.querySelector(`.memo-ev[data-part="nobi"][data-memo="${key}"]`)) || cell;
+  const r = anchor.closest('td') ? anchor.closest('td').getBoundingClientRect() : anchor.getBoundingClientRect();
   const w = Math.min(260, innerWidth - 16);
   p.style.width = `${w}px`;
   p.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
@@ -216,6 +225,12 @@ function openEvPop(cell) {
     const k = b.parentNode.dataset.k, v = +b.dataset.v;
     if (cur[k] === v) delete cur[k]; else cur[k] = v;
     b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('is-on', +x.dataset.v === cur[k]));
+    // 表の数字はすぐ変える（保存は少し待ってまとめて）
+    const prev = notes[key];
+    const ev = evOf(cur);
+    if (ev || (prev && prev.text)) notes[key] = { text: prev ? prev.text : '', label: label || (prev && prev.label) || '', at: Date.now(), ev };
+    else delete notes[key];
+    paintAll();
     st.textContent = '保存中…';
     clearTimeout(timer);
     timer = setTimeout(async () => {

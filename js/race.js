@@ -521,8 +521,9 @@ window.WAKE_READY.then((first) => {
         ${sec('モーター評価', 'AIの船足評価・今のモーターの全出走から・数字を押すと根拠')}
         ${row('総合<br><small>S〜D</small>', ({ b }) => aiTotal(v.id, b.motorNo))}
         ${AI_AXES.map(([k, l, d]) => row(`${l}<br><small>${k === 'nobi' ? '最重要・' : ''}1〜5</small>`, ({ b }) => aiCell(v.id, b.motorNo, k))).join('')}
-        ${row('自分の評価<br><small>押して1〜5を選ぶ</small>', ({ b }) => `<span class="memo-ev" data-memo="m_${v.id}_${b.motorNo}" data-label="${v.name} ${b.motorNo}号機"></span>`)}
         ${boats.some(({ b }) => (mev[`${v.id}-${b.motorNo}`] || {}).memo) ? row('メモ', ({ b }) => `<span class="mev-memo">${esc((mev[`${v.id}-${b.motorNo}`] || {}).memo || '')}</span>`, 'is-memo') : ''}
+        ${sec('自分のモーター評価', '自分だけに見えます・押すと1〜5を選べます（ログインが必要）')}
+        ${[['total', '総合<br><small>S〜E</small>'], ...AI_AXES.map(([k, l]) => [k, `${l}<br><small>1〜5</small>`])].map(([k, l]) => row(l, ({ b }) => `<span class="memo-ev" data-part="${k}" data-memo="m_${v.id}_${b.motorNo}" data-label="${v.name} ${b.motorNo}号機"></span>`)).join('')}
         ${sec('今節成績', 'レース・艇番・着順(進入)・ST')}
         ${dayRows.join('')}
         ${isToday ? row('早見', ({ b }) => v.races.filter((x) => x.no !== r.no && !x.result && x.boats.some((y) => y.no === b.no)).map((x) => `<a href="?j=${v.id}&r=${x.no}">${x.no}R</a>`).join(' ') || '—', 'rc-hayami') : ''}

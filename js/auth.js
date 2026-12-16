@@ -182,8 +182,66 @@ function paintAll(root = document) {
 function paintEv(el) {
   const n = user && notes[el.dataset.memo];
   const g = n && evGrade(n.ev);
-  el.innerHTML = !user ? '<small>—</small>' : g ? `<span class="mgrade mgrade--${g}" data-tip="${esc(evText(n.ev))}" role="button" tabindex="0">${g}</span><small>${EV.map(([k]) => n.ev[k] || '-').join('/')}</small>` : '<small>未評価</small>';
+  el.innerHTML = `<button type="button" class="memo-ev__b" aria-label="自分の評価をつける">${g ? `<span class="mgrade mgrade--${g}">${g}</span><small>${EV.map(([k]) => n.ev[k] || '-').join('/')}</small>` : '<em>評価する</em>'}</button>`;
 }
+// 出走表の「自分の評価」を押したら、その場で 出足・行き足・伸び足 を1〜5で選べる小窓を出す（押すたびに保存）
+let evPop = null;
+function closeEvPop() { if (evPop) { evPop.remove(); evPop = null; } }
+function openEvPop(cell) {
+  closeEvPop();
+  const key = cell.dataset.memo;
+  const label = cell.dataset.label || '';
+  const n = notes[key];
+  const cur = { ...((n && n.ev) || {}) };
+  const p = document.createElement('div');
+  p.className = 'ev-pop';
+  p.innerHTML = `<div class="ev-pop__h"><b>${esc(label)}</b><small>自分の評価・押すと保存</small><button type="button" class="ev-pop__x" aria-label="閉じる">×</button></div>
+    ${EV.map(([k, l]) => `<div class="memo__evrow" data-k="${k}"><span>${l}</span>${[1, 2, 3, 4, 5].map((v) =>
+      `<button type="button" data-v="${v}" class="${cur[k] === v ? 'is-on' : ''}">${v}</button>`).join('')}</div>`).join('')}
+    <p class="ev-pop__st">1＝弱い〜5＝強い。同じ数字をもう一度押すと消えます。</p>`;
+  document.body.appendChild(p);
+  const r = cell.getBoundingClientRect();
+  const w = Math.min(260, innerWidth - 16);
+  p.style.width = `${w}px`;
+  p.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  p.style.top = `${r.bottom + scrollY + 6}px`;
+  evPop = p;
+  let timer = null;
+  const st = p.querySelector('.ev-pop__st');
+  p.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('.ev-pop__x')) { closeEvPop(); return; }
+    const b = e.target.closest('.memo__evrow button');
+    if (!b) return;
+    const k = b.parentNode.dataset.k, v = +b.dataset.v;
+    if (cur[k] === v) delete cur[k]; else cur[k] = v;
+    b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('is-on', +x.dataset.v === cur[k]));
+    st.textContent = '保存中…';
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        const now = notes[key];
+        await saveNote(key, now ? now.text : '', label || (now && now.label) || '', cur);
+        st.textContent = '保存しました';
+      } catch (err) {
+        st.textContent = '保存できませんでした。もう一度押してください。';
+        console.warn(err);
+      }
+    }, 500);
+  });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.memo-ev__b');
+  if (!b) { if (evPop && !e.target.closest('.ev-pop')) closeEvPop(); return; }
+  e.preventDefault();
+  e.stopPropagation();
+  if (!user) { login(); return; }
+  if (!loaded) return;
+  const cell = b.closest('.memo-ev');
+  if (evPop && evPop.dataset.for === cell.dataset.memo) { closeEvPop(); return; }
+  openEvPop(cell);
+  evPop.dataset.for = cell.dataset.memo;
+});
 
 document.addEventListener('click', async (e) => {
   const a = e.target.closest('[data-act]');

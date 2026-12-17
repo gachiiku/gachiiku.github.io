@@ -58,7 +58,7 @@ window.WAKE_READY.then((first) => {
       .sort((a, b) => a.s.nextRace.deadline - b.s.nextRace.deadline)
       .map((v) => `<span class="tk"><b>${v.name}</b> ${v.s.nextRace.no}R <i data-deadline="${v.s.nextRace.deadline}"></i></span>`)
       .join('');
-    $('#ticker').innerHTML = items + items; // ループ用に2回
+    $('#ticker').innerHTML = items; // 流さずに並べるだけ（手で横にスクロールできる）
     document.querySelector('.ticker').style.display = !live || !items ? 'none' : '';
   }
 

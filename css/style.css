@@ -70,10 +70,9 @@ small { font-size: .78em; }
 
 .ticker { display: flex; align-items: stretch; height: 34px; font-size: 13px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
 .ticker__label { flex: none; display: grid; place-items: center; padding: 0 14px; font-weight: 700; font-size: 12px; background: var(--red); color: #fff; }
-.ticker__track { overflow: hidden; flex: 1; }
-.ticker__move { display: flex; gap: 28px; width: max-content; height: 100%; align-items: center; animation: marquee 70s linear infinite; padding-left: 16px; }
-.ticker:hover .ticker__move { animation-play-state: paused; }
-@keyframes marquee { to { transform: translateX(-50%); } }
+.ticker__track { overflow-x: auto; flex: 1; scrollbar-width: none; }
+.ticker__track::-webkit-scrollbar { display: none; }
+.ticker__move { display: flex; gap: 28px; width: max-content; height: 100%; align-items: center; padding: 0 16px; }
 .tk { color: var(--tx-2); white-space: nowrap; }
 .tk b { color: var(--tx); margin-right: 4px; }
 .tk i { font-style: normal; font-family: var(--num); color: var(--navy); margin-left: 6px; font-weight: 500; }

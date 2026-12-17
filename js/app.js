@@ -47,7 +47,7 @@ window.WAKE_READY.then((first) => {
     $$('[data-deadline]').forEach((el) => {
       if (!live) { el.textContent = ''; return; }  // 今日以外はカウントダウンしない
       const left = +el.dataset.deadline * 60 - t;
-      el.textContent = fmtLeft(left);
+      el.innerHTML = fmtLeft(left).replace(/\d/g, '<span class="dg">$&</span>');  // 数字の幅をそろえてカクつかないように
       el.classList.toggle('is-hot', left > 0 && left < 300);
     });
   }

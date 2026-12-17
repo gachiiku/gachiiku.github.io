@@ -44,7 +44,7 @@ window.WAKE_READY.then((first) => {
     const t = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
     document.querySelectorAll('[data-deadline]').forEach((el) => {
       const left = +el.dataset.deadline * 60 - t;
-      el.textContent = !isToday ? '' : left <= -300 ? '結果待ち' : left <= 0 ? 'レース中' : left >= 3600 ? `あと${Math.floor(left / 3600)}時間${Math.floor(left % 3600 / 60)}分` : `締切まで ${pad(Math.floor(left / 60))}:${pad(left % 60)}`;
+      el.innerHTML = (!isToday ? '' : left <= -300 ? '結果待ち' : left <= 0 ? 'レース中' : left >= 3600 ? `あと${Math.floor(left / 3600)}時間${Math.floor(left % 3600 / 60)}分` : `締切まで ${pad(Math.floor(left / 60))}:${pad(left % 60)}`).replace(/\d/g, '<span class="dg">$&</span>');  // 数字の幅をそろえる
       el.classList.toggle('is-hot', left > 0 && left < 300);
     });
   }

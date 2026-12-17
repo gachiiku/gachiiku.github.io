@@ -1637,3 +1637,7 @@ a.en__who:hover b { color: var(--navy); text-decoration: underline; }
   .memo-ev__b em { font-size: 10px; padding: 2px 7px; }
   .memo-ev__b .ev-sfx { display: none; }
 }
+
+/* カウントダウン: 数字の幅をそろえて、1や7のときに文字がカクつかないように */
+[data-deadline], .hdr__next, .hdr__clock, .tk, .vc__t { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.dg { display: inline-block; width: .52em; text-align: center; }
